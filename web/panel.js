@@ -1,0 +1,458 @@
+import { $, view, factors, length } from "./canvas.js";
+export const esc = (v) =>
+  String(v)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+export const icon = (n) => '<i data-lucide="' + n + '"></i>';
+export const icons = () => lucide.createIcons();
+export const button = (id, glyph, text, style = "", title = text) =>
+  '<button type="button" id="' +
+  id +
+  '" class="' +
+  style +
+  '" title="' +
+  esc(title) +
+  '">' +
+  icon(glyph) +
+  esc(text) +
+  "</button>";
+const row = (a, b) => '<div class="grid grid-cols-2 gap-3">' + a + b + "</div>";
+const check = (id, name, value) =>
+  '<label class="flex items-center gap-2"><input type="checkbox" id="' +
+  id +
+  '" ' +
+  (value ? "checked" : "") +
+  ">" +
+  name +
+  "</label>";
+const option = (id, name, value, choices) =>
+  "<label>" +
+  name +
+  '<select id="' +
+  id +
+  '">' +
+  Object.entries(choices)
+    .map(
+      ([key, v]) =>
+        '<option value="' +
+        esc(key) +
+        '" ' +
+        (String(value) === key ? "selected" : "") +
+        ">" +
+        esc(v) +
+        "</option>",
+    )
+    .join("") +
+  "</select></label>";
+const number = (id, name, value, unit, disabled = false) =>
+  "<label>" +
+  name +
+  '<div class="field"><input type="number" step="any" id="' +
+  id +
+  '" value="' +
+  +(value / (factors[unit] || 1)).toFixed(3) +
+  '" ' +
+  (disabled ? "disabled" : "") +
+  ">" +
+  unit +
+  "</div></label>";
+export const units = {
+  ft: "Feet (ft)",
+  in: "Inches (in)",
+  m: "Metres (m)",
+  cm: "Centimetres (cm)",
+};
+const directions = {
+  North: "North",
+  East: "East",
+  South: "South",
+  West: "West",
+};
+const mats = {
+  marble: "Marble",
+  oak: "Light oak",
+  walnut: "Walnut",
+  tile: "Ceramic tile",
+  granite: "Granite",
+};
+const expanded = new Set(["plot", "building"]);
+let pending,
+  chosenRoom,
+  cat = "",
+  query = "";
+export function focusRoom(id) {
+  chosenRoom = id;
+  expanded.add("rooms");
+}
+export function settingsPanel(p, a) {
+  if (pending?.project !== p)
+    pending = { project: p, config: structuredClone(p.config) };
+  let c = pending.config,
+    u = p.unit;
+  const r = p.plan.rooms.find((r) => r.id === chosenRoom) || p.plan.rooms[0];
+  chosenRoom = r.id;
+  const s = c.sizes[r.id] || {};
+  const val = (id, unit = u) =>
+    Math.round(Number($(id).value) * (factors[unit] || 1));
+  const dim = (key, title) => number(key, title, c[key], u);
+  const section = (id, glyph, title, body) =>
+    '<details id="section-' +
+    id +
+    '" ' +
+    (expanded.has(id) ? "open" : "") +
+    "><summary>" +
+    icon(glyph) +
+    title +
+    icon("chevron-down") +
+    '</summary><div class="fields">' +
+    body +
+    "</div></details>";
+  const rooms = Object.fromEntries(
+    p.plan.rooms.map((r) => [
+      r.id,
+      (r.id[1] === "_" ? r.id[0].toUpperCase() + " · " : "") + r.name,
+    ]),
+  );
+  const lock = (key, txt) => check(key, txt, s[key]);
+  const target = $("inputs"),
+    scroll = target.scrollTop;
+  const title = view.interior ? "Interiors" : "Plan settings";
+  $("leftTitle").innerHTML =
+    icon(view.interior ? "armchair" : "sliders-horizontal") + title;
+  if (!view.interior) {
+    const building =
+      option("building", "Building type", c.building, {
+        House: "Independent house",
+        Apartment: "Apartment",
+      }) +
+      '<div><div class="label">Configuration</div><div class="segments">' +
+      [1, 2, 3]
+        .map(
+          (k) =>
+            '<button type="button" data-bhk="' +
+            k +
+            '" class="' +
+            (c.bhk === k ? "active" : "") +
+            '">' +
+            k +
+            " BHK</button>",
+        )
+        .join("") +
+      "</div></div>" +
+      row(
+        option("floors", "Floors", c.floors, {
+          1: "Ground",
+          2: "G + 1",
+          3: "G + 2",
+        }),
+        option("flats", "Flats / floor", c.flats, {
+          1: "1 flat",
+          2: "2 flats",
+        }),
+      );
+    const options = {
+      attached: "En suite",
+      pooja: "Pooja",
+      balcony: "Balcony",
+      utility: "Utility",
+      stairs: "Staircase",
+      lift: "Lift",
+      parking: "Parking",
+      mirror: "Mirror plan",
+      reverse: "Swap zones",
+    };
+    target.innerHTML =
+      "<fieldset " +
+      (p.locked ? "disabled" : "") +
+      ">" +
+      section(
+        "plot",
+        "scaling",
+        "Plot dimensions",
+        row(dim("plotW", "Width"), dim("plotH", "Length")) +
+          option("facing", "Building facing", c.facing, directions) +
+          option("road", "Road facing", c.road, directions),
+      ) +
+      section("building", "building-2", "Building details", building) +
+      section(
+        "rooms",
+        "layout-panel-top",
+        "Room configuration",
+        '<div class="grid grid-cols-2 gap-3">' +
+          Object.keys(options)
+            .map((k) => check(k, options[k], c[k]))
+            .join("") +
+          "</div>" +
+          option("room", "Room measurements", r.id, rooms) +
+          row(
+            number("rw", "Width", s.w || r.w, u, s.lockW),
+            number("rh", "Length", s.h || r.h, u, s.lockH),
+          ) +
+          row(lock("lockW", "Lock width"), lock("lockH", "Lock length")) +
+          check("extra", "Second window", c.extraWindows.includes(r.id)) +
+          button(
+            "clearSizes",
+            "rotate-ccw",
+            "Reset measurements",
+            "outlineBtn text-xs",
+          ),
+      ) +
+      section(
+        "size",
+        "ruler",
+        "Footprint & setbacks",
+        dim("setback", "Setback on each side") +
+          row(dim("w", "Width"), dim("h", "Length")) +
+          '<p class="hint">Dimensions are measured between wall centrelines.</p>',
+      ) +
+      section(
+        "openings",
+        "door-open",
+        "Walls, doors & windows",
+        number("wall", "Wall thickness", c.wall, "mm") +
+          row(
+            number("door", "Door width", c.door, "mm"),
+            number("window", "Window", c.window, "mm"),
+          ),
+      ) +
+      section(
+        "vastu",
+        "compass",
+        "Vastu preferences",
+        option("vastu", "Traditional preferences", c.vastu, {
+          off: "Off",
+          check: "Score only",
+          optimize: "Optimize layout",
+          strict: "Require all",
+        }) +
+          button("report", "list-checks", "View analysis", "outlineBtn") +
+          '<p class="hint">A cultural design preference only.</p>',
+      ) +
+      "</fieldset>";
+    $("bottom").innerHTML = p.locked
+      ? button("unlock", "lock-keyhole-open", "Unlock architecture", "primary")
+      : button("generate", "sparkles", "Generate plan", "primary");
+    target.querySelectorAll("details").forEach(
+      (d) =>
+        (d.ontoggle = () => {
+          const k = d.id.slice(8);
+          if (d.open) expanded.add(k);
+          else expanded.delete(k);
+        }),
+    );
+    const apply = () => a.generate(c);
+    if (p.locked) $("unlock").onclick = a.lock;
+    else $("generate").onclick = apply;
+    $("report").onclick = a.vastu;
+    for (const id of [
+      "w",
+      "h",
+      "plotW",
+      "plotH",
+      "setback",
+      "wall",
+      "door",
+      "window",
+    ]) {
+      $(id).onchange = () => {
+        c[id] = val(id, ["door", "window", "wall"].includes(id) ? "mm" : u);
+        if (["plotW", "plotH", "setback"].includes(id)) {
+          for (const d of ["w", "h"]) {
+            c[d] = c["plot" + d.toUpperCase()] - 2 * c.setback;
+            $(d).value = +(c[d] / factors[u]).toFixed(3);
+          }
+        }
+      };
+    }
+    for (const id of ["floors", "flats", "facing", "road", "building", "vastu"])
+      $(id).onchange = () => {
+        c[id] = ["floors", "flats"].includes(id)
+          ? Number($(id).value)
+          : $(id).value;
+        if (id === "flats" && c.flats === 2) {
+          c.building = "Apartment";
+          $("building").value = c.building;
+        }
+      };
+    target.querySelectorAll("[data-bhk]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          c.bhk = +b.dataset.bhk;
+          target
+            .querySelectorAll("[data-bhk]")
+            .forEach((t) => t.classList.toggle("active", b === t));
+        }),
+    );
+    for (const id in options) $(id).onchange = () => (c[id] = $(id).checked);
+    $("room").onchange = () => {
+      chosenRoom = $("room").value;
+      settingsPanel(p, a);
+    };
+    for (const axis of ["w", "h"]) {
+      const key = "lock" + axis.toUpperCase();
+      $("r" + axis).onchange = () => {
+        s[axis] = val("r" + axis);
+        c.sizes[r.id] = s;
+      };
+      $(key).onchange = () => {
+        s[key] = $(key).checked;
+        if (s[key]) s[axis] = s[axis] || r[axis];
+        $("r" + axis).disabled = s[key];
+        c.sizes[r.id] = s;
+      };
+    }
+    $("extra").onchange = () => {
+      c.extraWindows = $("extra").checked
+        ? [...c.extraWindows, r.id]
+        : c.extraWindows.filter((k) => k !== r.id);
+    };
+    $("clearSizes").onclick = () => {
+      if (Object.values(c.sizes).some((v) => v.lockW || v.lockH))
+        return a.toast("Unlock room measurements first.");
+      c.sizes = {};
+      c.extraWindows = [];
+      apply();
+    };
+  } else {
+    const item = p.items.find((i) => i.id === view.selected);
+    const assets = a.assets;
+    let editor = "";
+    if (item) {
+      const i = item;
+      editor =
+        '<div class="fields"><div class="flex justify-between items-center"><h2>' +
+        esc(assets[i.asset].name) +
+        "</h2>" +
+        button("deselect", "x", "", "", "Deselect") +
+        "</div>" +
+        row(number("iw", "Width", i.w, u), number("ih", "Length", i.h, u)) +
+        row(number("ix", "X", i.x, u), number("iy", "Y", i.y, u)) +
+        row(
+          number("angle", "Rotation", i.rotation, "°"),
+          '<label>Tint<input type="color" id="tint" value="' +
+            (i.color || "#e2cab0") +
+            '"></label>',
+        ) +
+        '<div class="grid grid-cols-4 gap-1">' +
+        [
+          ["rotate", "rotate-cw", "Rotate 90°"],
+          ["flipX", "flip-horizontal", "Flip horizontally"],
+          ["flipY", "flip-vertical", "Flip vertically"],
+          ["copy", "copy", "Duplicate"],
+          ["raise", "bring-to-front", "Bring forward"],
+          ["lower", "send-to-back", "Send backward"],
+          ["neutral", "paint-bucket", "Clear tint"],
+          ["remove", "trash-2", "Remove"],
+        ]
+          .map(([id, n, t]) => button(id, n, "", "outlineBtn", t))
+          .join("") +
+        "</div>" +
+        option(
+          "replace",
+          "Replace with",
+          i.asset,
+          Object.fromEntries(
+            Object.entries(assets).map(([k, v]) => [k, v.name]),
+          ),
+        ) +
+        "</div>";
+    }
+    target.innerHTML =
+      '<div class="p-4">' +
+      editor +
+      '<div class="fields">' +
+      option("room", "Placement room", r.id, { "": "Auto", ...rooms }) +
+      row(
+        option("finish", "Flooring", p.finishes[r.id] || "marble", mats),
+        '<label>Wall colour<input type="color" id="paint" value="' +
+          p.wallColor +
+          '"></label>',
+      ) +
+      check("wallSnap", "Snap furniture to walls", view.wallSnap) +
+      '</div><h2 class="mb-3">Furniture library</h2><input type="search" id="search" placeholder="Search furniture…" value="' +
+      esc(query) +
+      '">' +
+      option(
+        "category",
+        "",
+        cat,
+        Object.fromEntries(
+          ["", ...new Set(Object.values(assets).map((v) => v.category))].map(
+            (v) => [v, v || "All categories"],
+          ),
+        ),
+      ) +
+      '<div class="grid grid-cols-2 gap-2 mt-3" id="library"></div></div>';
+    $("bottom").innerHTML = button(
+      "build",
+      "sparkles",
+      p.items.length ? "Regenerate interiors" : "Generate interiors",
+      "primary",
+    );
+    $("build").onclick = a.furnish;
+    $("wallSnap").onchange = () => (view.wallSnap = $("wallSnap").checked);
+    $("room").onchange = () => {
+      chosenRoom = $("room").value;
+      if (chosenRoom) $("finish").value = p.finishes[chosenRoom] || "marble";
+    };
+    $("finish").onchange = () => a.finish($("room").value, $("finish").value);
+    $("paint").onchange = () => a.paint($("paint").value);
+    const library = () => {
+      cat = $("category").value;
+      query = $("search").value;
+      $("library").innerHTML =
+        Object.entries(assets)
+          .filter(
+            ([k, v]) =>
+              (!cat || cat === v.category) &&
+              v.name.toLowerCase().includes(query.toLowerCase()),
+          )
+          .map(
+            ([k, v]) =>
+              '<button class="tile flex-col whitespace-normal text-xs p-2" data-add="' +
+              k +
+              '" title="Add ' +
+              v.name +
+              '"><img alt="" class="h-14 w-full object-contain" src="/assets/' +
+              k +
+              '.svg">' +
+              v.name +
+              "</button>",
+          )
+          .join("") || "No matches";
+      $("library")
+        .querySelectorAll("button")
+        .forEach(
+          (b) => (b.onclick = () => a.add(b.dataset.add, $("room").value)),
+        );
+    };
+    $("search").oninput = $("category").onchange = library;
+    library();
+    if (item) {
+      const i = item,
+        edit = (changes) => a.edit({ ...i, ...changes });
+      for (const k of ["w", "h", "x", "y"])
+        $("i" + k).onchange = () => edit({ [k]: val("i" + k) });
+      $("angle").onchange = () =>
+        edit({ rotation: ((+$("angle").value % 360) + 360) % 360 });
+      $("tint").onchange = () => edit({ color: $("tint").value });
+      $("rotate").onclick = () => edit({ rotation: (i.rotation + 90) % 360 });
+      $("neutral").onclick = () => edit({ color: null });
+      for (const k of ["flipX", "flipY"])
+        $(k).onclick = () => edit({ [k]: !i[k] });
+      $("deselect").onclick = () => a.select(null);
+      $("remove").onclick = a.remove;
+      $("copy").onclick = () => a.duplicate(i);
+      $("raise").onclick = () => a.order(1);
+      $("lower").onclick = () => a.order(-1);
+      $("replace").onchange = () => {
+        const asset = $("replace").value;
+        edit({ asset, w: assets[asset].w, h: assets[asset].h });
+      };
+    }
+  }
+  target.scrollTop = scroll;
+  icons();
+}

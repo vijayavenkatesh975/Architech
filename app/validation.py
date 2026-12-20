@@ -1,0 +1,70 @@
+from itertools import combinations
+
+from .geometry import generate, line, rect
+from .schema import Config, Plan
+
+
+def validate_plan(c: Config, p: Plan):
+    rooms = {r.id: r for r in p.rooms}
+    if len(rooms) != len(p.rooms) or sum(r.w * r.h for r in p.rooms) != c.w * c.h:
+        raise ValueError("Invalid room partition or room identifiers.")
+    for r in p.rooms:
+        if (
+            min(r.x, r.y) < 0
+            or r.x + r.w > c.w
+            or r.y + r.h > c.h
+            or min(r.w, r.h) - c.wall < 850
+        ):
+            raise ValueError(
+                f"{r.name} exceeds the building or has no circulation space."
+            )
+    shapes = [rect(r) for r in p.rooms]
+    if any(a.intersection(b).area > 0 for a, b in combinations(shapes, 2)):
+        raise ValueError("Room overlap. Reduce the room dimensions.")
+    walls = {w.id: line(w) for w in p.walls}
+    if any(
+        a.crosses(b) or a.overlaps(b) or a.equals(b)
+        for a, b in combinations(walls.values(), 2)
+    ):
+        raise ValueError("Walls intersect away from their junctions.")
+    access = set()
+    for o in p.openings:
+        if o.wall not in walls or not walls[o.wall].covers(line(o)):
+            raise ValueError("Opening outside its wall.")
+        if o.kind != "window" and o.span < 750:
+            raise ValueError("The door or passage is too narrow. Increase room size.")
+        if o.kind == "entry":
+            access.add(o.a)
+    for a, b in combinations(p.openings, 2):
+        if line(a).intersects(line(b)):
+            raise ValueError("Overlapping doors or windows.")
+    for _ in rooms:
+        for o in p.openings:
+            if o.kind != "window" and o.b and (o.a in access or o.b in access):
+                access.update([o.a, o.b])
+    if set(rooms) != access:
+        raise ValueError("Not every room is accessible from the entry.")
+
+
+def canonical(p):
+    if p.plan != generate(p.config):
+        raise ValueError(
+            "Architecture does not match its configuration. Regenerate the plan."
+        )
+    validate_plan(p.config, p.plan)
+    if set(p.finishes) - {r.id for r in p.plan.rooms}:
+        raise ValueError("Material assigned to a missing room.")
+
+
+def check_locks(previous, proposed):
+    if previous.locked and previous.config != proposed:
+        raise ValueError("Architecture is locked. Unlock it before changing the plan.")
+    for key, sz in previous.config.sizes.items():
+        for axis in ("w", "h"):
+            if getattr(sz, "lock" + axis.upper()):
+                if key not in proposed.sizes or getattr(sz, axis) != getattr(
+                    proposed.sizes[key], axis
+                ):
+                    raise ValueError(
+                        f"Unlock the {key} measurement before resizing or removing it."
+                    )

@@ -1,0 +1,398 @@
+{
+  "single": {
+    "name": "Single bed",
+    "w": 950,
+    "h": 1900,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "double": {
+    "name": "Double bed",
+    "w": 1380,
+    "h": 1950,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "queen": {
+    "name": "Queen bed",
+    "w": 1550,
+    "h": 2050,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "king": {
+    "name": "King bed",
+    "w": 1850,
+    "h": 2100,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "night": {
+    "name": "Bedside table",
+    "w": 470,
+    "h": 430,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "wardrobe": {
+    "name": "Wardrobe",
+    "w": 1750,
+    "h": 590,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "vanity": {
+    "name": "Dressing table",
+    "w": 1150,
+    "h": 650,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "desk": {
+    "name": "Study table",
+    "w": 1150,
+    "h": 650,
+    "category": "Bedroom",
+    "rooms": [
+      "master",
+      "bed",
+      "bed3"
+    ],
+    "rotation": 0
+  },
+  "armchair": {
+    "name": "Single sofa",
+    "w": 930,
+    "h": 870,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "loveseat": {
+    "name": "Two-seat sofa",
+    "w": 1620,
+    "h": 870,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "sofa": {
+    "name": "Three-seat sofa",
+    "w": 2200,
+    "h": 870,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "sectional": {
+    "name": "L-shaped sofa",
+    "w": 2430,
+    "h": 1550,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "coffee": {
+    "name": "Coffee table",
+    "w": 1050,
+    "h": 550,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "tv": {
+    "name": "Television",
+    "w": 1350,
+    "h": 230,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "console": {
+    "name": "TV cabinet",
+    "w": 1700,
+    "h": 410,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "chair": {
+    "name": "Accent chair",
+    "w": 600,
+    "h": 620,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "ottoman": {
+    "name": "Round ottoman",
+    "w": 580,
+    "h": 580,
+    "category": "Living",
+    "rooms": [
+      "living",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "seat": {
+    "name": "Dining chair",
+    "w": 480,
+    "h": 530,
+    "category": "Dining",
+    "rooms": [
+      "dining",
+      "kitchen"
+    ],
+    "rotation": 0
+  },
+  "table2": {
+    "name": "2-seat dining set",
+    "w": 1750,
+    "h": 940,
+    "category": "Dining",
+    "rooms": [
+      "dining",
+      "kitchen"
+    ],
+    "rotation": 0
+  },
+  "table4": {
+    "name": "4-seat dining set",
+    "w": 1840,
+    "h": 1480,
+    "category": "Dining",
+    "rooms": [
+      "dining",
+      "kitchen"
+    ],
+    "rotation": 0
+  },
+  "table6": {
+    "name": "6-seat dining set",
+    "w": 2020,
+    "h": 1940,
+    "category": "Dining",
+    "rooms": [
+      "dining",
+      "kitchen"
+    ],
+    "rotation": 0
+  },
+  "counter": {
+    "name": "Straight platform",
+    "w": 2400,
+    "h": 610,
+    "category": "Kitchen",
+    "rooms": [
+      "kitchen",
+      "utility"
+    ],
+    "rotation": 0
+  },
+  "corner": {
+    "name": "L-shaped platform",
+    "w": 2450,
+    "h": 1900,
+    "category": "Kitchen",
+    "rooms": [
+      "kitchen",
+      "utility"
+    ],
+    "rotation": 0
+  },
+  "stove": {
+    "name": "Stove",
+    "w": 610,
+    "h": 460,
+    "category": "Kitchen",
+    "rooms": [
+      "kitchen",
+      "utility"
+    ],
+    "rotation": 0
+  },
+  "sink": {
+    "name": "Sink",
+    "w": 700,
+    "h": 470,
+    "category": "Kitchen",
+    "rooms": [
+      "kitchen",
+      "utility"
+    ],
+    "rotation": 0
+  },
+  "fridge": {
+    "name": "Refrigerator",
+    "w": 730,
+    "h": 720,
+    "category": "Kitchen",
+    "rooms": [
+      "kitchen",
+      "utility"
+    ],
+    "rotation": 0
+  },
+  "cabinets": {
+    "name": "Kitchen cabinets",
+    "w": 1500,
+    "h": 500,
+    "category": "Kitchen",
+    "rooms": [
+      "kitchen",
+      "utility"
+    ],
+    "rotation": 0
+  },
+  "wc": {
+    "name": "Toilet",
+    "w": 440,
+    "h": 700,
+    "category": "Bathroom",
+    "rooms": [
+      "bath",
+      "attached"
+    ],
+    "rotation": 0
+  },
+  "basin": {
+    "name": "Washbasin",
+    "w": 610,
+    "h": 490,
+    "category": "Bathroom",
+    "rooms": [
+      "bath",
+      "attached"
+    ],
+    "rotation": 0
+  },
+  "shower": {
+    "name": "Shower",
+    "w": 900,
+    "h": 900,
+    "category": "Bathroom",
+    "rooms": [
+      "bath",
+      "attached"
+    ],
+    "rotation": 0
+  },
+  "tub": {
+    "name": "Bathtub",
+    "w": 1650,
+    "h": 770,
+    "category": "Bathroom",
+    "rooms": [
+      "bath",
+      "attached"
+    ],
+    "rotation": 0
+  },
+  "washer": {
+    "name": "Washing machine",
+    "w": 650,
+    "h": 660,
+    "category": "Utility",
+    "rooms": [
+      "utility",
+      "bath"
+    ],
+    "rotation": 0
+  },
+  "storage": {
+    "name": "Storage cabinet",
+    "w": 1050,
+    "h": 480,
+    "category": "Utility",
+    "rooms": [
+      "utility",
+      "pooja",
+      "balcony"
+    ],
+    "rotation": 0
+  },
+  "plant": {
+    "name": "Potted plant",
+    "w": 540,
+    "h": 540,
+    "category": "Decor",
+    "rooms": [
+      "balcony",
+      "dining",
+      "living",
+      "master",
+      "pooja"
+    ],
+    "rotation": 0
+  },
+  "altar": {
+    "name": "Pooja cabinet",
+    "w": 950,
+    "h": 540,
+    "category": "Decor",
+    "rooms": [
+      "pooja"
+    ],
+    "rotation": 0
+  }
+}

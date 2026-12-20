@@ -1,0 +1,17 @@
+{
+  "name": "planora-studio",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node scripts/vendor.mjs && tailwindcss -i web/base.css -o web/dist/tailwind.css --content ./web/index.html,./web/*.js --minify"
+  },
+  "dependencies": {
+    "konva": "^9.3.20",
+    "jspdf": "^4.0.0",
+    "lucide": "^0.468.0",
+    "@fontsource/inter": "^5.2.5"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
