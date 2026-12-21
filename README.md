@@ -16,6 +16,17 @@ Planora AI is a browser-based floor plan studio for exploring house layouts, fur
 
 ![Interior mode with an editable furniture selection](docs/screenshots/selected.png)
 
+## Moving between Draw, Blueprint and Interior
+
+Start with a manual room, import and calibrate a drawing, or generate a house. Switch tabs directly. All three views share one open project, zoom, pan, undo stack and browser save. Switching tabs does not convert the project. **Resume** reopens a saved project on the same browser and site.
+
+- **Draw** lets you trace, add objects and edit dimensions. Watch the measurement strip while dragging. Polygon previews include the last edge, angle and enclosed area from the third point.
+- **Blueprint** shows line symbols on a drawing. Select a room and edit its width or depth. A matching full-edge neighbour adjusts with it. Slide a straight, full-length shared wall across two aligned rectangular rooms to change their widths. Locked neighbours and spans under 900 mm block that operation.
+- **Interior** brings the furniture library forward on manual and imported plans. Select a piece, use **Face towards** to rotate it and **Preferred location** to set an optional compass target. Use **Review drawing** to compare positions and inspect possible access conflicts.
+- Switch back to Blueprint to amend the rooms. Use Undo and Redo in the toolbar or type either word into the assistant. Save, then export editable JSON for a portable copy. History lasts for the current session.
+
+Generated plans keep their connected room model. Draw adds overlays to them. Explicit conversion or subdivision changes the representation to editable drawing objects. A traced image remains an underlay. Only marked geometry can participate in measurements and wall links. Partial edges, angled walls and complex junctions need manual inspection.
+
 ## Two attached bathrooms
 
 1. Start with a 40 × 30 ft independent house and **2 BHK**. Open **Room configuration**, check **Attached bathroom in each bedroom** and generate. The existing common bath stays in the layout.

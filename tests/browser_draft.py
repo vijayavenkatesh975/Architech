@@ -123,6 +123,10 @@ def check_draft(page, out):
     page.fill("#real", "10")
     page.click("#scaleForm button")
     settled()
+    for tab in ("blue", "inside", "cad"):
+        click(tab)
+        assert page.is_visible("#" + tab + ".active")
+        assert page.locator("#sheet[href]").count() == 1
     click("arrange")
     assert page.locator("#objects image").count() > 1, page.inner_text("#toast")
     page.wait_for_timeout(3500)

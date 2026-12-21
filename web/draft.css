@@ -260,4 +260,4 @@
     margin-bottom: 9px;
   }
 }
-#gestureTip{background:#392d73;width:max-content;max-width:90%}
+#gestureTip { z-index: 12; background: #392d73; width: max-content; max-width: 90%; }

@@ -152,6 +152,30 @@ export function polygon(points) {
 export function advance(p, objects) {
   // Resize rectangular neighbours sharing an entire edge, keeping the opposite edge fixed.
   const old = p.drawing;
+  // A sliding full-length divider changes the two clear spans, not the outer footprint.
+  const changed = objects.filter((o, i) => o !== old[i]);
+  if (changed.length === 1 && isWall(changed[0])) {
+    const wall = changed[0], before = old.find(o => o.id === wall.id);
+    if (!before || wall.rotation !== before.rotation || wall.rotation % 90 ||
+        wall.w !== before.w || wall.h !== before.h) return objects;
+    const vertical = wall.rotation % 180 !== 0;
+    const [axis, size, along, span] = vertical ? ["x","w","y","h"] : ["y","h","x","w"];
+    const shift = wall[axis] - before[axis];
+    if (!shift) return objects;
+    const neighbours = old.filter(o => o.kind === "room" && !o.rotation &&
+      Math.abs(o[span] - wall.w) <= 2 && Math.abs(o[along] - before[along]) <= 2 &&
+      [0, wall.h / 2].some(gap => Math.abs(Math.abs(o[axis] - before[axis]) - o[size]/2 - gap) <= 2));
+    if (neighbours.length !== 2 || (neighbours[0][axis]-before[axis]) * (neighbours[1][axis]-before[axis]) >= 0)
+      return objects;
+    if (wall[along] !== before[along]) wall[along] = before[along];
+    return objects.map(o => {
+      if (!neighbours.includes(o)) return o;
+      const width = o[size] + Math.sign(before[axis] - o[axis]) * shift;
+      if (width < 900 || o.fixed || o.parent || o.points?.length || old.some(c => c.parent === o.id))
+        throw Error("The shared wall needs two unlocked rectangular rooms with at least 900 mm clear.");
+      return {...o, [size]: width, [axis]: Math.round(o[axis] + shift / 2)};
+    });
+  }
   const moving = objects.filter((o, i) => o !== old[i] && o.kind === "room");
   if (moving.length !== 1) return objects;
   const r = moving[0],
@@ -169,7 +193,7 @@ export function advance(p, objects) {
       objects = objects.map((o) => {
         if (
           isWall(o) &&
-          o.rotation === (axis === "x" ? 90 : 0) &&
+          o.rotation % 180 === (axis === "x" ? 90 : 0) &&
           Math.abs(o[axis] - edge) < 2 &&
           Math.abs(o[coord] - prev[coord]) < 2 &&
           Math.abs(o.w - prev[other]) < 2

@@ -44,6 +44,7 @@ const tools = {
   },
 };
 export const defs = Object.assign({}, ...Object.values(tools));
+import { bearings } from "./architecture.js";
 import { facing, linked } from "./planning.js";
 const roles = {
   dressing: "Dressing room",
@@ -110,7 +111,7 @@ export function draftPanel(p, a, d) {
     selected = d.selected(),
     o = selected.length === 1 ? selected[0] : null;
   $("leftTitle").innerHTML =
-    icon("pencil-ruler") + (view.interior ? "Interior tools" : "Drawing tools");
+    icon("pencil-ruler") + (view.interior ? "Interior tools" : view.blueprint ? "Blueprint tools" : "Drawing tools");
   const locked = selected.some((e) => d.locked(e));
   let html = "";
   if (selected.length) {
@@ -177,6 +178,10 @@ export function draftPanel(p, a, d) {
     if (o) {
       html +=
         '<div class="hint">Facing · ' + facing(p, o) + " (local top)</div>";
+      if (o.kind === "asset" && !locked)
+        html += option("faceAsset", "Face towards", facing(p, o), Object.fromEntries(bearings.map(b => [b,b])));
+      if (["room", "asset", "parking", "stairs"].includes(o.kind))
+        html += option("zoneGoal", "Preferred location", p.config.preferences[o.id] || "", {"": "No preference", ...Object.fromEntries(bearings.map(b => [b,b]))});
       if (o.kind === "room" || o.parent)
         html += button(
           "splitRoom",
@@ -211,6 +216,16 @@ export function draftPanel(p, a, d) {
     button("checkDrawing", "list-checks", "Review drawing", "outlineBtn") +
     '<label>Search tools<input type="search" id="findTool" placeholder="Try bed or door"></label></div>' +
     categories();
+  if (view.interior) {
+    const first = t.querySelector(".palette");
+    let opened = false;
+    for (const group of t.querySelectorAll(".palette")) {
+      if (!group.querySelector("img")) continue;
+      t.insertBefore(group, first);
+      if (!opened) group.open = true;
+      opened = true;
+    }
+  }
   $("checkDrawing").onclick = a.review;
   $("findTool").oninput = (e) => {
     const q = e.target.value.toLowerCase();
@@ -240,7 +255,11 @@ export function draftPanel(p, a, d) {
   if ($("detach")) $("detach").onclick = d.detach;
   for (const el of t.querySelectorAll(".palette")) {
     const k = el.querySelector("summary").textContent;
-    el.ontoggle = () => (el.open ? expanded.add(k) : expanded.delete(k));
+    el.ontoggle = () => {
+      if (!el.isConnected || $("findTool")?.value) return;
+      if (el.open) expanded.add(k);
+      else expanded.delete(k);
+    };
   }
   $("layersPanel").open = d.layersOpen;
   $("layersPanel").ontoggle = (e) => {
@@ -276,6 +295,16 @@ export function draftPanel(p, a, d) {
     }
   }
   if (o) {
+    if ($("faceAsset")) $("faceAsset").onchange = e => {
+      const delta = bearings.indexOf(e.target.value) - bearings.indexOf(facing(p,o));
+      d.field("rotation", (Math.round(o.rotation / 45) * 45 + delta * 45 + 360) % 360);
+    };
+    if ($("zoneGoal")) $("zoneGoal").onchange = e => {
+      const goals = {...p.config.preferences};
+      if (e.target.value) goals[o.id] = e.target.value;
+      else delete goals[o.id];
+      a.preferences(goals);
+    };
     if ($("splitRoom"))
       $("splitRoom").onclick = () => a.split(o.parent || o.id);
     sync(o, p);

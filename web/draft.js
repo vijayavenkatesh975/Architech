@@ -1,4 +1,4 @@
-import { $, view, layers, factors, zoom, length } from "./canvas.js";
+import { $, view, layers, factors, zoom, area, length } from "./canvas.js";
 import {
   symbol,
   handles,
@@ -31,7 +31,7 @@ function bounds(o) {
   return { x: (o.w * c + o.h * s) / 2, y: (o.h * c + o.w * s) / 2 };
 }
 function warning(p, moving) {
-  const solids = ["asset", "car", "bike", "scooter", "lift", "stairs"];
+  const solids = ["asset", "car", "suv", "bike", "scooter", "lift", "stairs"];
   const others = p.free ? p.drawing : [...p.drawing, ...explode(p)];
   for (const o of moving) {
     const d = bounds(o);
@@ -58,6 +58,7 @@ function warning(p, moving) {
             "door",
             "window",
             "entry",
+            "passage",
             "partition",
             "wall",
             "path",
@@ -140,8 +141,8 @@ export function createDraft(a) {
     const s = g.scaleX();
     world.setAttribute("transform", `translate(${g.x()} ${g.y()}) scale(${s})`);
     ui.innerHTML = view.cad
-      ? visibleObjects(p)
-          .filter((o) => ids.includes(o.id))
+      ? p.drawing
+          .filter((o) => ids.includes(o.id) && !p.hidden.includes(layerOf(o)))
           .map((o) => handles({ ...o, fixed: locked(o) }, s, ids.length > 1))
           .join("") + lines
       : "";
@@ -169,7 +170,7 @@ export function createDraft(a) {
           p.unit,
           view.dark && !image,
           {},
-          view.interior || view.cad,
+          view.interior || !view.blueprint,
           !!image,
         ),
       )
@@ -242,10 +243,13 @@ export function createDraft(a) {
   }
   function change(fn) {
     const p = current();
-    update({
-      ...p,
-      drawing: p.drawing.map((o) => (ids.includes(o.id) ? fn(o) : o)),
-    });
+    try {
+      const objects = p.drawing.map(o => ids.includes(o.id) ? fn(o) : o);
+      update({ ...p, drawing: advance(p, objects) });
+    } catch (err) {
+      panel();
+      a.toast(err.message, true);
+    }
   }
   function field(key, v, more) {
     if (
@@ -291,7 +295,6 @@ export function createDraft(a) {
       return change((o) => ({ ...o, [cmd]: !o[cmd] }));
     if (cmd === "delete") {
       const drawing = p.drawing.filter((o) => !ids.includes(o.id));
-      ids = [];
       return update({ ...p, drawing });
     }
     if (cmd === "rotate")
@@ -608,6 +611,8 @@ export function createDraft(a) {
         if (last)
           tip(
             length(Math.hypot(v.x - last.x, v.y - last.y), current().unit) +
+              " · " + Math.round(Math.atan2(v.y-last.y, v.x-last.x)*180/Math.PI) + "°" +
+              (vertices.length >= 2 ? " · " + area({points: [...vertices,v].map(pt => [pt.x,pt.y])}, current().unit) : "") +
               " · Enter to close",
           );
         controls();
@@ -711,7 +716,7 @@ export function createDraft(a) {
       moved = drawing.filter((o) => ids.includes(o.id));
     scene(next);
     if (moved.length === 1) sync(moved[0], next);
-    tip(warning(next, moved) || metrics(next, moved[0]));
+    tip([metrics(next, moved[0]), warning(next, moved)].filter(Boolean).join(" · "));
   };
   root.onpointerup = () => {
     if (stroke) {
@@ -788,18 +793,19 @@ export function createDraft(a) {
     panel,
     scene,
     controls,
-    reset() {
+    reset(keepSelection = false) {
       stroke = null;
       vertices = [];
       hover = null;
       gesture = first = d.tool = null;
-      ids = [];
+      if (!keepSelection) ids = [];
       lines = "";
       tip();
     },
     refresh() {
       const p = current();
-      ids = ids.filter((id) => visibleObjects(p).some((o) => o.id === id));
+      const visible = new Set(visibleObjects(p).map(o => o.id));
+      ids = ids.filter(id => visible.has(id));
       const angle = 180 - 45 * bearings.indexOf(p.config.facing);
       $("north").style.transform = "rotate(" + angle + "deg)";
       $("north")

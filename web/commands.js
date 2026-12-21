@@ -4,7 +4,7 @@ import { view } from "./canvas.js";
 
 // Resolve precise, reversible requests locally, including when Gemini is disabled.
 export function command(text, p, d, a) {
-  const s = text.toLowerCase().replaceAll("-", " ");
+  const s = text.toLowerCase().replaceAll("-", " ").trim().replace(/[.?!]+$/, "");
   const rooms = p.free
     ? p.drawing.filter((i) => i.kind === "room")
     : p.plan.rooms;

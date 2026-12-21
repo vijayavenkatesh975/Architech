@@ -16,6 +16,19 @@ def check_planning(page, out):
         wait()
 
     page.set_default_timeout(6000)
+    spans = page.evaluate("""async () => {
+        const {advance, bindWalls} = await import('/geometry.js');
+        const room = {kind:'room', w:3000, h:4000, y:2000, rotation:0};
+        const wall = {kind:'wall', id:'w', x:3000, y:2000, rotation:90, w:4000, h:100};
+        const p = {drawing:[{...room,id:'a',x:1500}, {...room,id:'b',x:4500}, wall,
+          {kind:'door',id:'d',wallId:'w',x:3000,y:1700,w:850,h:100,rotation:90}]};
+        const edit = (i, patch) => advance(p,p.drawing.map((o,j)=>i===j?{...o,...patch}:o));
+        const [a,b,,door] = bindWalls(p,{drawing:edit(2,{x:3250})});
+        const [,next,divider] = edit(0,{w:3400});
+        p.drawing[1].fixed = true;
+        try { edit(2,{x:3250}); } catch { return [a.w,b.w,door.x,next.w,divider.x]; }
+    }""")
+    assert spans == [3250, 2750, 3250, 2800, 3200]
     field("plotW", 50)
     field("plotH", 40)
     click("section-size summary")
@@ -89,7 +102,40 @@ def check_planning(page, out):
     assert "sq ft" in page.inner_text("#gestureTip"), page.inner_text("#gestureTip")
     page.screenshot(path=out / "drawing-live.png")
     page.mouse.up()
-    click("release")
+    wait()
+    width = page.input_value("#obj-w")
+    for tab in ("blue", "inside", "cad", "blue"):
+        click(tab)
+        assert page.is_visible("#" + tab + ".active")
+        assert page.input_value("#obj-w") == width
+    field("obj-w", 10)
+    click("inside")
+    page.fill("#findTool", "stove")
+    page.click('[data-tool="stove"]')
+    page.mouse.click(560, 370)
+    wait()
+    page.select_option("#faceAsset", "East")
+    click("blue")
+    assert page.input_value("#faceAsset") == "East"
+    click("undo")
+    assert page.input_value("#faceAsset") != "East"
+    page.fill("#prompt", "Redo")
+    click("send")
+    assert page.input_value("#faceAsset") == "East"
+    page.select_option("#zoneGoal", "Southwest")
+    wait()
+    assert page.input_value("#zoneGoal") == "Southwest"
+    click("save")
+    click("export")
+    with page.expect_download() as saved:
+        click("out4")
+    import json
+
+    objects = json.loads(saved.value.path().read_text(encoding="utf8"))["drawing"]
+    assert any(o["kind"] == "room" and o["w"] == 3048 for o in objects)
+    assert any(o.get("asset") == "stove" for o in objects)
+    click("cad")
+    click("cad-delete")
     page.click('[data-tool="polygon"]')
     for x, y in [
         (770, 250),

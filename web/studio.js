@@ -159,9 +159,10 @@ function history(back = true) {
     view.interior = false;
   }
   p = old.p;
-  draft.reset();
+  draft.reset(true);
   analysis = old.analysis;
-  view.selected = null;
+  if (!p.items.some(i => i.id === view.selected)) view.selected = null;
+  if (view.arch && ![...p.plan.rooms, ...p.plan.walls, ...p.plan.openings].some(i => i.id === view.arch.id)) view.arch = null;
   render();
   modified();
 }
@@ -238,6 +239,7 @@ function resetWorkspace(data, label) {
   redo = [];
   dirty = false;
   view.interior = false;
+  view.blueprint = false;
   view.cad = !!(
     data.project.free &&
     (data.project.underlay || data.project.drawing.length)
@@ -323,7 +325,7 @@ const actions = {
   divide(source, req) {
     return run(async () => {
       const result = await api("divide", { project: source, ...req });
-      view.interior = false;
+      if (!p.free) view.interior = false;
       view.cad = true;
       view.arch = null;
       draft.reset();
@@ -554,10 +556,10 @@ function panel() {
     $("selectionPanel").append($("inspector"));
 }
 function switchMode(interior, cad = false) {
-  view.selected = null;
-  view.arch = null;
+  if (busy) return;
   cancelPreview();
-  draft.reset();
+  draft.reset(true);
+  view.blueprint = !cad && !interior;
   view.cad = cad || !!(p.free && (interior || p.drawing.length || p.underlay));
   view.interior = interior;
   if (interior) focusRoom(null);
@@ -568,8 +570,8 @@ function switchMode(interior, cad = false) {
 function controls() {
   const blank = p.free && !p.drawing.length && !p.underlay;
   $("start").hidden = !(blank && !view.cad);
-  $("cad").classList.toggle("active", view.cad && !view.interior);
-  $("blue").classList.toggle("active", !view.interior && !view.cad);
+  $("cad").classList.toggle("active", view.cad && !view.interior && !view.blueprint);
+  $("blue").classList.toggle("active", !view.interior && (!view.cad || view.blueprint));
   $("inside").classList.toggle("active", view.interior);
   $("furnish").hidden = view.interior || view.cad || p.free;
   $("lock").innerHTML = icon(p.locked ? "lock-keyhole" : "lock-keyhole-open");
@@ -716,8 +718,6 @@ function bind() {
   $("redo").onclick = () => history(false);
   $("blue").onclick = () => {
     switchMode(false);
-    if (p.free && view.cad)
-      toast("This is a free drawing. Use New project for connected plans.");
   };
   $("inside").onclick = () => switchMode(true);
   $("furnish").onclick = actions.furnish;
@@ -1202,6 +1202,12 @@ function send(text) {
   text = text.trim();
   if (!text || busy) return;
   $("prompt").value = "";
+  const historyCommand = text.toLowerCase().match(/^(?:please )?(undo|redo)(?: (?:the )?last (?:edit|change|action))?[.!]?$/);
+  if (historyCommand) {
+    const back = historyCommand[1] === "undo";
+    if (!(back ? undo : redo).length) return toast("No changes to " + historyCommand[1] + ".");
+    return history(back);
+  }
   if (command(text, p, draft, actions)) return;
   run(
     async () => {
@@ -1232,13 +1238,17 @@ function send(text) {
           chat();
           return;
         }
-        if (!p.free) view.cad = false;
+
         if (action === "undo") {
           if (!undo.length)
             throw Error("There are no earlier changes in this session.");
           redo.push({ p, analysis });
           const before = undo.pop();
-          result.project = before.p;
+          if (before.p.free !== p.free) {
+            view.cad = before.p.free;
+            view.interior = false;
+          }
+          result.project = {...before.p};
           result.vastu = before.analysis;
           result.reply = "Undid the last change.";
         }
@@ -1255,6 +1265,7 @@ function send(text) {
             "furnish",
           ].includes(action)
         ) {
+          if (!p.free) view.cad = false;
           view.interior = true;
           view.arch = null;
         }
@@ -1272,6 +1283,7 @@ function send(text) {
             "kitchen_se",
           ].includes(action)
         ) {
+          if (!p.free) view.cad = false;
           view.interior = false;
           view.selected = null;
           if (result.selection) view.arch = result.selection;

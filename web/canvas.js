@@ -3,7 +3,8 @@ export const $ = (id) => document.getElementById(id);
 export const factors = { ft: 304.8, in: 25.4, m: 1000, cm: 10 };
 export function length(mm, unit) {
   if (unit === "ft") {
-    let n = Math.round(mm / 25.4);
+    if (mm < 0) return "−" + length(-mm, unit);
+    const n = Math.round(mm / 25.4);
     return Math.floor(n / 12) + "′ " + (n % 12) + "″";
   }
   return +(mm / factors[unit]).toFixed(2) + " " + unit;
