@@ -1,4 +1,4 @@
-"""Run with python tests/browser.py. Uses a temporary studio on port 8124."""
+"""Run with python tests/browser.py. Uses a temporary studio on a free local port."""
 
 import os
 from pathlib import Path
@@ -16,7 +16,7 @@ import uvicorn
 sys.path.insert(0, str(Path.cwd()))
 os.environ["DATABASE_URL"] = "sqlite:///" + str(out / f"browser-{os.getpid()}.db")
 os.environ["GEMINI_API_KEY"] = ""
-server = uvicorn.Server(uvicorn.Config("app.main:app", port=8124, log_level="warning"))
+server = uvicorn.Server(uvicorn.Config("app.main:app", port=0, log_level="warning"))
 threading.Thread(target=server.run, daemon=True).start()
 for _ in range(200):
     if server.started:
@@ -36,11 +36,18 @@ with sync_playwright() as pw:
         lambda m: print(m.text) if m.type == "error" and "422" not in m.text else None,
     )
     page.set_default_timeout(30000)
-    page.goto("http://127.0.0.1:8124")
+    page.goto("http://127.0.0.1:" + str(server.servers[0].sockets[0].getsockname()[1]))
     page.wait_for_timeout(1200)
     page.screenshot(path=out / "start.png")
     assert page.is_visible("#start"), page.inner_text("#loading")
     assert not page.input_value("#plotW")
+    if os.getenv("PLANORA_PLANNING_TEST") == "1":
+        from browser_planning import check_planning
+
+        check_planning(page, out)
+        assert not errors
+        browser.close()
+        sys.exit(0)
     if os.getenv("PLANORA_DRAFT_TEST") == "1":
         from browser_draft import check_draft
 

@@ -291,6 +291,13 @@ export function inspector(p, a) {
     '</fieldset><p class="hint">' +
     (p.locked ? "Unlock architecture to edit." : hint) +
     "</p>";
+  if (s.kind === "room") {
+    box.insertAdjacentHTML(
+      "beforeend",
+      button("splitRoom", "split", "Add attached room / split", "outlineBtn"),
+    );
+    $("splitRoom").onclick = () => a.split(r.id);
+  }
   $("closeSelection").onclick = () => a.pick(null);
   $("archSnap").onchange = () => (view.wallSnap = $("archSnap").checked);
   const act = (props) => a.apply({ ...s, ...props });
@@ -493,8 +500,19 @@ export function compassDialog(p, analysis, modal, a) {
       [
         ...p.plan.rooms,
         ...p.drawing
-          .filter((o) => o.kind === "room")
-          .map((o) => ({ id: o.id, name: o.label || "Room" })),
+          .filter((o) =>
+            [
+              "room",
+              "asset",
+              "parking",
+              "entry",
+              "door",
+              "window",
+              "stairs",
+            ].includes(o.kind),
+          )
+          .map((o) => ({ id: o.id, name: o.label || o.kind })),
+        ...p.items.map((i) => ({ id: i.id, name: a.assets[i.asset].name })),
       ].map((r) => [
         r.id,
         r.name + (r.id[1] === "_" ? " " + r.id[0].toUpperCase() : ""),
@@ -542,7 +560,7 @@ export function compassDialog(p, analysis, modal, a) {
     $("bearingHelp").textContent = room
       ? "Current position · " +
         actual +
-        ". Save a preference or move by swapping with a compatible room."
+        ". Save a traditional preference or move the object manually."
       : target === "entrance"
         ? "Select the exterior sector for the entrance. A diagonal selects the corner area."
         : "The lower edge is the house front. North rotates relative to it.";

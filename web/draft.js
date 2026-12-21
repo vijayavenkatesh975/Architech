@@ -92,6 +92,16 @@ function place(key, pt, a) {
     rotation: 0,
   };
 }
+import {
+  advance,
+  magnet,
+  bindWalls,
+  metrics,
+  polygon,
+  isWall,
+  portal,
+} from "./geometry.js";
+import { overlay, linked, freeCopy } from "./planning.js";
 export function createDraft(a) {
   library(a.assets);
   const root = $("draft"),
@@ -99,6 +109,10 @@ export function createDraft(a) {
     content = $("objects"),
     ui = $("handles"),
     g = layers[1];
+  let stroke = null,
+    vertices = [],
+    clipboard = [],
+    hover = null;
   let ids = [],
     gesture = null,
     first = null,
@@ -113,12 +127,14 @@ export function createDraft(a) {
     };
   };
   function tip(message = "") {
+    if (message) $("toast").hidden = true;
     $("gestureTip").hidden = !message;
     $("gestureTip").textContent = message;
   }
   const selected = () => current().drawing.filter((o) => ids.includes(o.id));
   const locked = (o) =>
     o.fixed ||
+    linked(current(), o) ||
     (current().locked && ["Structure", "Spaces"].includes(layerOf(o)));
   function controls(p = current()) {
     const s = g.scaleX();
@@ -144,6 +160,7 @@ export function createDraft(a) {
       $(k).setAttribute("height", p.config.h);
     }
     $("paper").style.display = p.free && view.cad ? "" : "none";
+    $("site").innerHTML = overlay(p);
     content.innerHTML = visibleObjects(p)
       .filter((o) => o.kind !== "dimension" || view.dimensions)
       .map((o) =>
@@ -174,6 +191,32 @@ export function createDraft(a) {
     if (id && innerWidth > 900) a.showTools();
   }
   function update(next) {
+    const prior = current();
+    try {
+      if (prior.config.w === next.config.w && prior.config.h === next.config.h)
+        next = { ...next, drawing: bindWalls(prior, next) };
+      const invalid = next.drawing.find(
+        (o) =>
+          ids.includes(o.id) &&
+          ["room", "wall", "partition"].includes(o.kind) &&
+          !o.detected &&
+          (o.x - bounds(o).x < -next.config.wall ||
+            o.y - bounds(o).y < -next.config.wall ||
+            o.x + bounds(o).x > next.config.w + next.config.wall ||
+            o.y + bounds(o).y > next.config.h + next.config.wall),
+      );
+      if (
+        invalid &&
+        !confirm("This extends outside the footprint. Keep this change?")
+      )
+        throw Error("Change cancelled.");
+    } catch (error) {
+      scene();
+      panel();
+      a.toast(error.message, true);
+      return;
+    }
+
     const moved = next.drawing.filter((o) => ids.includes(o.id));
     if (
       next.drawing.length > 900 ||
@@ -205,14 +248,32 @@ export function createDraft(a) {
     });
   }
   function field(key, v, more) {
-    if (!selected().length || (locked(selected()[0]) && key !== "fixed"))
+    if (
+      !selected().length ||
+      (locked(selected()[0]) &&
+        key !== "fixed" &&
+        !(key === "label" && !selected()[0].fixed))
+    )
       return;
-    change((o) => ({ ...o, [key]: v, ...more, detected: false }));
+    change((o) => {
+      const result = { ...o, [key]: v, ...more, detected: false };
+      if (o.points?.length)
+        result.points = o.points.map(([x, y]) => [
+          Math.round((x * result.w) / o.w),
+          Math.round((y * result.h) / o.h),
+        ]);
+      return result;
+    });
   }
   function command(cmd) {
     const p = current(),
       objs = selected();
     if (!objs.length) return;
+    if (objs.some((o) => linked(p, o))) {
+      if (cmd === "delete" && objs.length === 1)
+        return a.split(objs[0].parent || objs[0].id);
+      return a.toast("Use Edit split / merge for linked rooms.");
+    }
     if (cmd === "copy") {
       const copies = objs.map((o) => ({
         ...o,
@@ -226,6 +287,8 @@ export function createDraft(a) {
       return update({ ...p, drawing: [...p.drawing, ...copies] });
     }
     if (objs.some(locked)) return a.toast("Unlock the selection first.");
+    if (cmd === "flipX" || cmd === "flipY")
+      return change((o) => ({ ...o, [cmd]: !o[cmd] }));
     if (cmd === "delete") {
       const drawing = p.drawing.filter((o) => !ids.includes(o.id));
       ids = [];
@@ -244,17 +307,23 @@ export function createDraft(a) {
       });
   }
   function arm(key) {
+    stroke = null;
+    vertices = [];
+    hover = null;
     if (view.pan) $("select").click();
     first = null;
     d.tool = key;
     lines = "";
     choose(null);
     scene();
-    if (key)
+    if (key === "polygon") tip("Click each corner · Enter to finish");
+    else if (key)
       tip(
         ["measure", "scale", "autoScale"].includes(key)
           ? "Click both ends of a known distance"
-          : "Click to place " + defs[key][0] + " · Esc cancels",
+          : ["room", "wall", "partition"].includes(key)
+            ? "Drag to size · Enter for exact dimensions · Esc cancels"
+            : "Click to place " + defs[key][0] + " · Esc cancels",
       );
     else tip();
     if (key && innerWidth <= 900) $("hideLeft").click();
@@ -293,7 +362,17 @@ export function createDraft(a) {
           $("real").reportValidity()
         );
       const drawing = p.drawing.map((o) =>
-        clean({ ...o, x: o.x * f, y: o.y * f, w: o.w * f, h: o.h * f }),
+        clean({
+          ...o,
+          points: o.points?.map(([x, y]) => [
+            Math.round(x * f),
+            Math.round(y * f),
+          ]),
+          x: o.x * f,
+          y: o.y * f,
+          w: o.w * f,
+          h: o.h * f,
+        }),
       );
       document.querySelector("dialog").close();
       update({
@@ -315,14 +394,7 @@ export function createDraft(a) {
       )
     )
       return;
-    for (const f of [p, ...Object.values(p.otherFloors)]) {
-      f.drawing = [...explode(p, f), ...f.drawing];
-      f.items = [];
-      f.finishes = {};
-    }
-    p.free = true;
-    p.plan = { walls: [], rooms: [], openings: [] };
-    update(p);
+    update(freeCopy(p));
   }
   function align(o, base) {
     const pt = { x: snap(o.x), y: snap(o.y) },
@@ -381,8 +453,38 @@ export function createDraft(a) {
       copy.x += shift.x;
       copy.y += shift.y;
     }
-    return clean(copy);
+    const result = clean(copy);
+    if (o.points?.length)
+      result.points = o.points.map(([x, y]) => [
+        Math.round((x * result.w) / o.w),
+        Math.round((y * result.h) / o.h),
+      ]);
+    return result;
   }
+  root.oncontextmenu = (e) => {
+    const id = e.target.closest("[data-object]")?.dataset.object;
+    if (!id) return;
+    e.preventDefault();
+    choose(id);
+    a.modal(
+      "Object actions",
+      ["copy", "rotate", "flipX", "delete"]
+        .map(
+          (key, i) =>
+            '<button class="menu" id="context-' +
+            key +
+            '">' +
+            ["Duplicate", "Rotate 90°", "Flip", "Delete"][i] +
+            "</button>",
+        )
+        .join(""),
+    );
+    for (const key of ["copy", "rotate", "flipX", "delete"])
+      $("context-" + key).onclick = () => {
+        document.querySelector("dialog").close();
+        command(key);
+      };
+  };
   root.onpointerdown = (e) => {
     if (!view.cad || view.pan || a.busy() || e.button !== 0) return;
     const q = point(e),
@@ -413,6 +515,25 @@ export function createDraft(a) {
         });
       return;
     }
+    if (k === "polygon") {
+      const end = anchor(q);
+      if (
+        vertices.length >= 3 &&
+        Math.hypot(end.x - vertices[0].x, end.y - vertices[0].y) <
+          12 / g.scaleX()
+      )
+        finishPolygon();
+      else {
+        vertices.push(end);
+        tip("Click corners · Enter or click first point to finish");
+      }
+      return;
+    }
+    if (["room", "wall", "partition"].includes(k)) {
+      stroke = { start: anchor(q), obj: place(k, q, a) };
+      root.setPointerCapture(e.pointerId);
+      return;
+    }
     if (k) return insert(place(k, q, a));
     const handle = e.target.dataset.handle;
     const id =
@@ -421,7 +542,27 @@ export function createDraft(a) {
       if (e.shiftKey || d.multi) return choose(id, true);
       if (!id || !ids.includes(id)) choose(id);
     }
-    if (!id || selected().some(locked)) return;
+    const chosen = selected();
+    if (
+      chosen.length === 1 &&
+      chosen[0].kind === "partition" &&
+      chosen[0].parent &&
+      !p.locked
+    ) {
+      const wall = chosen[0],
+        family = p.drawing.filter(
+          (o) => o.parent === wall.parent || o.id === wall.parent,
+        );
+      if (!family.some((o) => o.fixed)) {
+        const child = family.find((o) => o.kind === "room" && o.parent);
+        if (child) {
+          root.setPointerCapture(e.pointerId);
+          gesture = { p, start: q, child, wall };
+          return;
+        }
+      }
+    }
+    if (!id || chosen.some(locked)) return;
     root.setPointerCapture(e.pointerId);
     gesture = {
       start: q,
@@ -432,8 +573,74 @@ export function createDraft(a) {
       ),
     };
   };
+
+  function anchor(q) {
+    return magnet(current(), { x: snap(q.x), y: snap(q.y) }, 10 / g.scaleX());
+  }
+  function finishPolygon() {
+    try {
+      const o = {
+        ...place("room", vertices[0] || { x: 0, y: 0 }, a),
+        ...polygon(vertices),
+      };
+      vertices = [];
+      insert(o);
+    } catch (err) {
+      a.toast(err.message, true);
+    }
+  }
+  function cursor(q, o) {
+    const s = g.scaleX(),
+      u = current().unit;
+    const txt = metrics(current(), o);
+    lines += `<path d="M${q.x - 15 / s} ${q.y}h${30 / s} M${q.x} ${q.y - 15 / s}v${30 / s}" stroke="#9256ef" stroke-width="${1 / s}"/><text x="${q.x + 12 / s}" y="${q.y - 16 / s}" fill="#6643de" stroke="white" stroke-width="${3 / s}" paint-order="stroke" font-size="${13 / s}">${length(o.w, u)} × ${length(o.h, u)} · ${Math.round(o.rotation)}°</text>`;
+    tip(txt);
+    $("coords").textContent = "X " + length(q.x, u) + " · Y " + length(q.y, u);
+  }
   root.onpointermove = (e) => {
     const q = point(e);
+    if (d.tool && !first) {
+      const v = anchor(q);
+      hover = v;
+      if (d.tool === "polygon") {
+        lines = `<polyline points="${[...vertices, v].map((p) => p.x + "," + p.y).join(" ")}" fill="none" stroke="#8153ef" stroke-width="${2 / g.scaleX()}"/>`;
+        const last = vertices.at(-1);
+        if (last)
+          tip(
+            length(Math.hypot(v.x - last.x, v.y - last.y), current().unit) +
+              " · Enter to close",
+          );
+        controls();
+        return;
+      }
+      if (!["measure", "scale", "autoScale"].includes(d.tool)) {
+        let obj = stroke?.obj || place(d.tool, v, a);
+        if (stroke) {
+          const start = stroke.start,
+            dx = v.x - start.x,
+            dy = v.y - start.y;
+          if (Math.hypot(dx, dy) * g.scaleX() > 3) {
+            obj = clean({
+              ...obj,
+              x: (start.x + v.x) / 2,
+              y: (start.y + v.y) / 2,
+              ...(isWall(obj)
+                ? {
+                    w: Math.hypot(dx, dy),
+                    rotation: (Math.atan2(dy, dx) * 180) / Math.PI,
+                  }
+                : { w: Math.abs(dx), h: Math.abs(dy) }),
+            });
+            stroke.preview = obj;
+          }
+        }
+        lines = `<g opacity=".55" pointer-events="none">${symbol(obj, current().unit, view.dark)}</g>`;
+        cursor(v, obj);
+        controls();
+        return;
+      }
+    }
+
     if (first) {
       lines = `<path d="M${first.x} ${first.y}L${q.x} ${q.y}" stroke="#8153ef" stroke-width="${2 / g.scaleX()}"/>`;
       tip(length(Math.hypot(q.x - first.x, q.y - first.y), current().unit));
@@ -447,27 +654,86 @@ export function createDraft(a) {
       Math.hypot(q.x - start.x, q.y - start.y) * g.scaleX() < 2
     )
       return;
+    if (gesture.child) {
+      const { child, wall } = gesture;
+      const horizontal = wall.rotation === 0;
+      const east = ["NE", "SE", "right"].includes(child.corner),
+        south = ["SW", "SE"].includes(child.corner);
+      const w = horizontal
+        ? child.w
+        : snap(child.w + (q.x - start.x) * (east ? -1 : 1));
+      const h = horizontal
+        ? snap(child.h + (q.y - start.y) * (south ? -1 : 1))
+        : child.h;
+      if (Math.min(w, h) < 1050) {
+        gesture.req = null;
+        tip("Leave at least 1.05 m for the doorway.");
+        return;
+      }
+      gesture.req = {
+        room: child.parent,
+        role: child.role,
+        corner: child.corner,
+        w,
+        h,
+      };
+      const preview = {
+        ...child,
+        w,
+        h,
+        x: child.x + ((east ? -1 : 1) * (w - child.w)) / 2,
+        y: child.y + ((south ? -1 : 1) * (h - child.h)) / 2,
+      };
+      lines = `<rect x="${preview.x - w / 2}" y="${preview.y - h / 2}" width="${w}" height="${h}" fill="#8566de" fill-opacity=".25" stroke="#7041c9" stroke-width="35"/>`;
+      cursor(q, preview);
+      controls();
+      return;
+    }
     gesture.delta = null;
-    const drawing = p.drawing.map((o) =>
+    let drawing = p.drawing.map((o) =>
       ids.includes(o.id) ? transformed(o, q) : o,
+    );
+    try {
+      drawing = advance(p, drawing);
+      drawing = bindWalls(p, { ...p, drawing });
+    } catch (err) {
+      gesture.next = null;
+      scene();
+      tip(err.message);
+      return;
+    }
+    if (gesture.handle) lines = "";
+    cursor(
+      q,
+      drawing.find((o) => ids.includes(o.id)),
     );
     const next = (gesture.next = { ...p, drawing }),
       moved = drawing.filter((o) => ids.includes(o.id));
     scene(next);
     if (moved.length === 1) sync(moved[0], next);
-    tip(
-      warning(next, moved) ||
-        length(moved[0].w, p.unit) + " × " + length(moved[0].h, p.unit),
-    );
+    tip(warning(next, moved) || metrics(next, moved[0]));
   };
   root.onpointerup = () => {
+    if (stroke) {
+      const obj = stroke.preview || stroke.obj;
+      stroke = null;
+      insert(obj);
+      tip();
+      return;
+    }
     const old = gesture;
     gesture = null;
     lines = "";
     tip();
+    if (old?.child) {
+      controls();
+      if (old.req && current() === old.p) a.divide(old.p, old.req);
+      return;
+    }
     if (old?.next && current() === old.p) update(old.next);
   };
   root.onpointercancel = () => {
+    stroke = null;
     gesture = null;
     lines = "";
     scene();
@@ -489,7 +755,7 @@ export function createDraft(a) {
   root.ondrop = (e) => {
     e.preventDefault();
     const key = e.dataTransfer.getData("application/drawing");
-    if (Object.hasOwn(defs, key) && key !== "measure")
+    if (Object.hasOwn(defs, key) && !["measure", "polygon"].includes(key))
       insert(place(key, point(e), a));
   };
   const d = {
@@ -523,6 +789,9 @@ export function createDraft(a) {
     scene,
     controls,
     reset() {
+      stroke = null;
+      vertices = [];
+      hover = null;
       gesture = first = d.tool = null;
       ids = [];
       lines = "";
@@ -541,7 +810,42 @@ export function createDraft(a) {
     keyboard(e) {
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && k === "a") {
+      if (k === "enter" && d.tool === "polygon") finishPolygon();
+      else if (
+        k === "enter" &&
+        d.tool &&
+        hover &&
+        ["room", "wall", "partition"].includes(d.tool)
+      ) {
+        const values = (
+          prompt("Width, depth, angle (" + current().unit + ", degrees)", "") ||
+          ""
+        )
+          .split(",")
+          .map(Number);
+        const [w, h, rotation = 0] = values;
+        if (w > 0 && h > 0 && Number.isFinite(rotation))
+          insert(
+            clean({
+              ...place(d.tool, hover, a),
+              w: w * factors[current().unit],
+              h: h * factors[current().unit],
+              rotation,
+            }),
+          );
+      } else if (ctrl && k === "c")
+        clipboard = selected().filter((o) => !linked(current(), o));
+      else if (ctrl && k === "v" && clipboard.length) {
+        const copies = clipboard.map((o) => ({
+          ...o,
+          id: crypto.randomUUID(),
+          x: o.x + 400,
+          y: o.y + 400,
+          fixed: false,
+        }));
+        ids = copies.map((o) => o.id);
+        update({ ...current(), drawing: [...current().drawing, ...copies] });
+      } else if (ctrl && k === "a") {
         ids = visibleObjects(current()).map((o) => o.id);
         controls();
         panel();

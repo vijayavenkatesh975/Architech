@@ -65,6 +65,7 @@ export const units = {
   cm: "Centimetres (cm)",
 };
 export { number, option, row, check };
+import { facing, site, siteSummary, sides } from "./planning.js";
 const directions = Object.fromEntries(
   [
     "North",
@@ -211,7 +212,11 @@ export function settingsPanel(p, a) {
         "rooms",
         "layout-panel-top",
         "Room configuration",
-        '<div class="grid grid-cols-2 gap-3">' +
+        (p.free
+          ? check("allSuites", "Attached bathroom in each bedroom", false) +
+            '<p class="hint">Creates 5 × 7 ft subdivisions in Draw. Keeps the common bathroom.</p>'
+          : "") +
+          '<div class="grid grid-cols-2 gap-3">' +
           Object.keys(options)
             .map((k) => check(k, options[k], c[k]))
             .join("") +
@@ -238,7 +243,18 @@ export function settingsPanel(p, a) {
         "size",
         "ruler",
         "Footprint & setbacks",
-        dim("setback", "Setback on each side") +
+        dim("setback", "Set all sides") +
+          row(
+            ...sides
+              .slice(0, 2)
+              .map((k) => number("margin-" + k, k, site(c)[k], u)),
+          ) +
+          row(
+            ...sides
+              .slice(2)
+              .map((k) => number("margin-" + k, k, site(c)[k], u)),
+          ) +
+          '<p class="hint" id="siteRead"></p><p class="hint">Your planning assumptions only. Verify local rules.</p>' +
           row(dim("w", "Width"), dim("h", "Length")) +
           '<p class="hint">Dimensions are measured between wall centrelines.</p>',
       ) +
@@ -256,7 +272,31 @@ export function settingsPanel(p, a) {
         "vastu",
         "compass",
         "Vastu preferences",
-        button("report", "compass", "Open compass", "outlineBtn") +
+        (p.free
+          ? Object.entries({
+              master: "Master bedroom",
+              bed: "Bedroom 2",
+              bed3: "Bedroom 3",
+              kitchen: "Kitchen",
+              living: "Living",
+              dining: "Dining",
+              pooja: "Pooja",
+              bath: "Bathroom",
+              attached: "En suite",
+              balcony: "Balcony",
+              utility: "Utility",
+              stairs: "Stairs",
+              parking: "Parking",
+            })
+              .map(([key, name]) =>
+                option("wish-" + key, name, c.preferences[key] || "", {
+                  "": "No preference",
+                  ...directions,
+                }),
+              )
+              .join("")
+          : "") +
+          button("report", "compass", "Open compass", "outlineBtn") +
           '<p class="hint">Choose a room to set a personal direction preference. No automatic rules.</p>',
       ) +
       "</fieldset>";
@@ -282,6 +322,20 @@ export function settingsPanel(p, a) {
           $(id).required = true;
         }
     }
+    function recalc() {
+      const b = site(c);
+      for (const key of ["w", "h"]) {
+        c[key] = b[key];
+        $(key).value = +(b[key] / factors[u]).toFixed(3);
+      }
+      $("siteRead").textContent = siteSummary(c, u);
+    }
+    $("siteRead").textContent = siteSummary(c, u);
+    for (const side of sides)
+      $("margin-" + side).oninput = () => {
+        c.margins = { ...c.margins, [side]: val("margin-" + side) };
+        recalc();
+      };
     const apply = () => {
       if (p.free) {
         for (const id of ["plotW", "plotH"])
@@ -291,11 +345,25 @@ export function settingsPanel(p, a) {
           return a.toast("Choose 1, 2 or 3 BHK first.", true);
         }
       }
-      a.generate(c);
+      a.generate(c, !!$("allSuites")?.checked);
     };
     if (p.locked) $("unlock").onclick = a.lock;
     else $("generate").onclick = apply;
+    if ($("allSuites"))
+      $("allSuites").onchange = () => {
+        $("attached").disabled = $("allSuites").checked;
+        if ($("allSuites").checked) {
+          $("attached").checked = false;
+          c.attached = false;
+        }
+      };
     $("report").onclick = a.vastu;
+    for (const el of target.querySelectorAll('[id^="wish-"]'))
+      el.onchange = () => {
+        const key = el.id.slice(5);
+        if (el.value) c.preferences[key] = el.value;
+        else delete c.preferences[key];
+      };
     for (const id of [
       "w",
       "h",
@@ -308,12 +376,12 @@ export function settingsPanel(p, a) {
     ]) {
       $(id).onchange = () => {
         c[id] = val(id, ["door", "window", "wall"].includes(id) ? "mm" : u);
-        if (["plotW", "plotH", "setback"].includes(id)) {
-          for (const d of ["w", "h"]) {
-            c[d] = c["plot" + d.toUpperCase()] - 2 * c.setback;
-            $(d).value = +(c[d] / factors[u]).toFixed(3);
-          }
+        if (id === "setback") {
+          c.margins = {};
+          for (const k of sides) $("margin-" + k).value = $(id).value;
         }
+        if (["plotW", "plotH", "setback"].includes(id)) recalc();
+        else $("siteRead").textContent = siteSummary(c, u);
       };
     }
     for (const id of [
@@ -390,6 +458,8 @@ export function settingsPanel(p, a) {
       editor =
         '<div class="fields"><div class="flex justify-between items-center"><h2>' +
         esc(assets[i.asset].name) +
+        " · " +
+        facing(p, i) +
         "</h2>" +
         button("deselect", "x", "", "", "Deselect") +
         "</div>" +

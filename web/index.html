@@ -91,6 +91,7 @@
             />
             <image id="sheet" preserveAspectRatio="none" />
             <g id="objects"></g>
+            <g id="site" pointer-events="none"></g>
             <g id="handles"></g>
           </g>
         </svg>
@@ -195,6 +196,7 @@
             </button>
           </div>
         </div>
+        <div id="selectionPanel"></div>
         <div id="chat" class="flex-1 overflow-y-auto"></div>
         <div class="p-4 pt-1">
           <form id="composer">
@@ -225,7 +227,7 @@
         >Conceptual design only. Professional verification required before
         construction.</span
       >
-      <button id="vastuScore"></button>
+      <span id="coords"></span><button id="vastuScore"></button>
     </footer>
     <dialog><div id="dialogBody"></div></dialog>
     <div role="status" id="toast" hidden></div>

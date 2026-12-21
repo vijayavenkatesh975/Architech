@@ -1,3 +1,4 @@
+import { overlay, site } from "./planning.js";
 import { length, area } from "./canvas.js";
 import { esc } from "./panel.js";
 import { bearings } from "./architecture.js";
@@ -15,7 +16,7 @@ export const layerOf = (o) =>
     ? "Spaces"
     : o.kind === "asset"
       ? "Interiors"
-      : ["car", "bike", "scooter"].includes(o.kind)
+      : ["car", "suv", "bike", "scooter"].includes(o.kind)
         ? "Vehicles"
         : ["dimension", "label"].includes(o.kind)
           ? "Annotations"
@@ -54,10 +55,12 @@ export function explode(p, floor = p) {
     })),
     ...p.plan.walls.map((w) => ({
       ...segment(w, "wall"),
+      id: "wall-" + w.id,
       color: floor.wallColor,
     })),
     ...p.plan.openings.map((o) => ({
       ...segment(o, o.kind),
+      wallId: "wall-" + o.wall,
       flipY: o.vertical ? o.side > 0 : o.side < 0,
     })),
     ...floor.items.map(({ room, ...i }) => ({
@@ -103,7 +106,15 @@ export function symbol(
     body = `<rect ${rect} fill="${dark ? "#202b40" : "white"}" stroke="none"/>`;
     if (k === "window")
       body += `<rect ${rect} stroke="${tint}" />` + line(`M${x} 0H${-x}`);
-    if (k === "door" || k === "entry")
+    if (o.variant === "sliding")
+      body += line(`M${x} ${y / 2}H${w * 0.1} M${-w * 0.1} ${-y / 2}H${-x}`);
+    else if (o.variant === "double" && k === "window")
+      body += line(`M0 ${y}v${h}`);
+    else if (o.variant === "double")
+      body += line(
+        `M${x} 0v${-x}A${-x} ${-x} 0 0 0 0 0 M${-x} 0v${-x}A${-x} ${-x} 0 0 1 0 0`,
+      );
+    else if (k === "door" || k === "entry")
       body += line(
         `M${x} 0v${w} A${w} ${w} 0 0 0 ${-x} 0`,
         `stroke="${k === "entry" ? "#109e87" : ink}"`,
@@ -114,7 +125,7 @@ export function symbol(
       text(length(w, unit), -h * 0.65, h * 0.82, tint);
   } else if (k === "label")
     body = printed ? "" : text(name, 0, h * 0.84, o.color || ink);
-  else if (k === "car") {
+  else if (k === "car" || k === "suv") {
     body = `<svg ${rect} viewBox="0 0 100 240" preserveAspectRatio="none" stroke-width="2" stroke="#213653"><rect x="4" y="2" width="92" height="236" rx="22" fill="${o.color || "#91acc7"}"/><path d="M10 53Q50 39 90 53L80 86H20ZM19 160H81L90 190Q50 201 10 190ZM10 73L16 89V162L10 179ZM90 73L84 89V162L90 179Z" fill="#32475d"/><path d="M13 17l17 -8M87 17L70 9" stroke="white" stroke-width="6"/><path d="M14 224h18M68 224h18" stroke="#c34059" stroke-width="6"/></svg>`;
   } else if (["bike", "scooter"].includes(k)) {
     body = `<svg ${rect} viewBox="0 0 80 200" preserveAspectRatio="none" stroke="#263854" stroke-width="4"><path d="M40 10V190" stroke-width="16" stroke-linecap="round"/><rect x="14" y="39" width="52" height="130" rx="25" fill="${o.color || (k === "bike" ? "#c47e52" : "#83c7c3")}"/><rect x="20" y="93" width="40" height="65" rx="15" fill="#334961"/><path d="M3 58L40 44L77 58" stroke-width="6"/></svg>`;
@@ -122,32 +133,73 @@ export function symbol(
     const parking = ["parking", "driveway", "path"].includes(k);
     const fill = parking ? "#1d987b" : o.color || "#6c70de";
     body = `<rect ${rect} stroke="${fill}" fill="${fill}" fill-opacity=".085" ${parking ? 'stroke-dasharray="110 60"' : ""}/>`;
+    if (o.points?.length)
+      body = `<polygon points="${o.points.map(([a, b]) => [a + x, b + y].join(",")).join(" ")}" stroke="${fill}" fill="${fill}" fill-opacity=".09"/>`;
     if (k === "stairs")
       for (let j = 1; j < 13; j++)
         body += line(`M${x} ${y + (h * j) / 13}h${w}`);
     if (k === "lift")
       body += line(`M${x} ${y}L${-x} ${-y}M${-x} ${y}L${x} ${-y}`);
     if (k === "balcony") body += line(`M${x} ${y + 100}h${w}`);
-    if (k === "stairs" || k === "path")
+    if (k === "stairs" && o.variant === "L")
+      body += line(
+        `M${x * 0.6} ${-y * 0.75}V0 H${-x * 0.8}l-120 -120m120 120l-120 120`,
+        'stroke-width="45"',
+      );
+    else if (k === "stairs" && o.variant === "U")
+      body += line(
+        `M${x * 0.5} ${-y * 0.7}V${y * 0.7}H${-x * 0.5}V${-y * 0.7}l-120 -120m120 120l120 -120`,
+        'stroke-width="45"',
+      );
+    else if (k === "stairs" || k === "path")
       body += line(
         `M0 ${h * 0.38}V${-h * 0.38}l-140 170m140 -170l140 170`,
         `stroke-width="42"`,
       );
     else if (k !== "lift") {
       const size = Math.min(265, h / 4);
+      let labelTransform = "";
+      if (o.points?.length) {
+        const levels = [...new Set(o.points.map((pt) => pt[1]))].sort(
+          (a, b) => a - b,
+        );
+        let best = 0;
+        for (let j = 1; j < levels.length; j++) {
+          const cy = (levels[j] + levels[j - 1]) / 2;
+          const cuts = [];
+          o.points.forEach(([ax, ay], i) => {
+            const [bx, by] = o.points[(i + 1) % o.points.length];
+            if (ay > cy !== by > cy)
+              cuts.push(ax + ((cy - ay) * (bx - ax)) / (by - ay));
+          });
+          cuts.sort((a, b) => a - b);
+          for (let i = 1; i < cuts.length; i += 2) {
+            const score = (levels[j] - levels[j - 1]) * (cuts[i] - cuts[i - 1]);
+            if (score > best) {
+              best = score;
+              labelTransform = `translate(${x + (cuts[i] + cuts[i - 1]) / 2} ${cy + y})`;
+            }
+          }
+        }
+      }
+
+      if (labelTransform) body += `<g transform="${labelTransform}">`;
       body +=
-        (printed ? "" : text(name, -size * 0.55, size)) +
+        (printed || o.hideName ? "" : text(name, -size * 0.55, size)) +
         text(
-          k === "room"
-            ? area(o, unit)
-            : length(w, unit) + " × " + length(h, unit),
+          o.hideSize
+            ? ""
+            : k === "room"
+              ? area(o, unit)
+              : length(w, unit) + " × " + length(h, unit),
           size * (printed ? 1.35 : 0.68),
           size * 0.77,
           tint,
         );
+      if (labelTransform) body += "</g>";
     }
   }
-  return `<g data-object="${o.id}" transform="${transform(o)}" fill="none" stroke="${ink}" stroke-width="22" opacity="${o.detected ? 0.62 : 1}"><rect ${rect} stroke="none" fill="transparent"/><g transform="scale(${o.flipX ? -1 : 1} ${o.flipY ? -1 : 1})">${body}</g></g>`;
+  return `<g data-object="${o.id}" transform="${transform(o)}" fill="none" stroke="${ink}" stroke-width="22" opacity="${o.detected ? 0.62 : 1}"><rect ${rect} stroke="none" fill="transparent" pointer-events="${o.points?.length ? "none" : "all"}"/><g transform="scale(${o.flipX ? -1 : 1} ${o.flipY ? -1 : 1})">${body}</g></g>`;
 }
 
 export function handles(o, s, multiple) {
@@ -193,10 +245,20 @@ export function extent(p) {
   }
   return { x, y, w: right - x, h: bottom - y };
 }
-export async function vector(p, interior) {
-  const objects = [...explode(p), ...visibleObjects(p)].sort(
-    (a, b) => order(a) - order(b),
-  );
+export async function vector(p, interior, opts = {}) {
+  const objects = [...explode(p), ...visibleObjects(p)]
+    .filter(
+      (o) =>
+        (opts.furniture !== false ||
+          !["asset", "car", "suv", "bike", "scooter"].includes(o.kind)) &&
+        (opts.measurements !== false || o.kind !== "dimension"),
+    )
+    .map((o) => ({
+      ...o,
+      hideName: opts.names === false,
+      hideSize: opts.measurements === false,
+    }))
+    .sort((a, b) => order(a) - order(b));
   const sources = {};
   await Promise.all(
     [
@@ -213,8 +275,17 @@ export async function vector(p, interior) {
         btoa(String.fromCharCode(...new Uint8Array(await res.arrayBuffer())));
     }),
   );
-  const { x, y, w, h } = extent(p),
-    pad = Math.max(w, h) * 0.085,
+  let { x, y, w, h } = extent(p);
+  if (opts.plot !== false) {
+    const b = site(p.config),
+      left = Math.min(x, -b.left),
+      top = Math.min(y, -b.rear);
+    w = Math.max(x + w, p.config.plotW - b.left) - left;
+    h = Math.max(y + h, p.config.plotH - b.rear) - top;
+    x = left;
+    y = top;
+  }
+  const pad = Math.max(w, h) * 0.085,
     width = w + pad * 2,
     height = h + pad * 2;
   const original =
@@ -222,11 +293,11 @@ export async function vector(p, interior) {
       ? `<image width="${p.config.w}" height="${p.config.h}" href="${p.underlay}"/>`
       : "";
   const compass = 180 - bearings.indexOf(p.config.facing) * 45;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}" viewBox="${x - pad} ${y - pad} ${width} ${height}"><rect x="${x - pad}" y="${y - pad}" width="${width}" height="${height}" fill="white"/>${original}${objects.map((o) => symbol(o, p.unit, false, sources, interior, !!original)).join("")}<g font-family="Arial" fill="#203651" font-size="${pad * 0.22}"><text x="${x}" y="${y + h + pad * 0.64}">${esc(p.name)} · ${length(p.config.w, p.unit)} × ${length(p.config.h, p.unit)} · Concept plan</text><g transform="translate(${x + w + pad * 0.4} ${y - pad * 0.38}) rotate(${compass})"><text text-anchor="middle" y="${-pad * 0.17}">N</text><path d="M0 ${-pad * 0.12}l${-pad * 0.1} ${pad * 0.31}l${pad * 0.1} ${-pad * 0.05}l${pad * 0.1} ${pad * 0.05}Z"/></g></g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}" viewBox="${x - pad} ${y - pad} ${width} ${height}"><rect x="${x - pad}" y="${y - pad}" width="${width}" height="${height}" fill="white"/>${original}${objects.map((o) => symbol(o, p.unit, false, sources, interior, !!original)).join("")}${overlay(p, opts)}<g font-family="Arial" fill="#203651" font-size="${pad * 0.22}"><text x="${x}" y="${y + h + pad * 0.64}">${esc(p.name)} · ${opts.measurements === false ? "" : length(p.config.w, p.unit) + " × " + length(p.config.h, p.unit)} · Concept plan</text><g display="${opts.compass === false ? "none" : "inline"}" transform="translate(${x + w + pad * 0.4} ${y - pad * 0.38}) rotate(${compass})"><text text-anchor="middle" y="${-pad * 0.17}">N</text><path d="M0 ${-pad * 0.12}l${-pad * 0.1} ${pad * 0.31}l${pad * 0.1} ${-pad * 0.05}l${pad * 0.1} ${pad * 0.05}Z"/></g></g></svg>`;
   return { svg, width, height };
 }
-export async function rasterize(p, interior) {
-  const { svg, width, height } = await vector(p, interior);
+export async function rasterize(p, interior, opts) {
+  const { svg, width, height } = await vector(p, interior, opts);
   const img = new Image(),
     url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {

@@ -18,6 +18,7 @@ import {
 } from "./architecture.js";
 import { createDraft } from "./draft.js";
 import { vector, rasterize } from "./symbols.js";
+import { splitForm, zonesButton, freeCopy } from "./planning.js";
 let draft;
 let p,
   analysis,
@@ -57,7 +58,10 @@ function modal(title, body) {
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
+import { localProjects } from "./storage.js";
 async function api(path, data, method) {
+  if (path === "projects" || path.startsWith("projects/"))
+    return localProjects(path, data, method);
   const res = await fetch(
     "/api/" + path,
     data instanceof FormData
@@ -86,7 +90,7 @@ function loading(value, msg = "Updating plan…") {
   busy = value;
   $("loading").hidden = !value;
   $("loading").innerHTML = "<span></span>" + esc(msg);
-  $("send").disabled = value || !!p?.free;
+  $("send").disabled = value || !!(p?.free && !p.drawing.length);
 }
 async function run(task, msg) {
   if (busy) return;
@@ -173,14 +177,18 @@ function edit(mutator) {
     }
   });
 }
+function displayCompass() {
+  compassDialog(p, analysis, modal, actions);
+  zonesButton(p, actions);
+}
 function showVastu() {
   if (p.drawing.length)
     return run(async () => {
       const data = await api("validate", p);
       analysis = data.vastu;
-      compassDialog(p, analysis, modal, actions);
+      displayCompass();
     });
-  compassDialog(p, analysis, modal, actions);
+  displayCompass();
 }
 let serial = 0,
   queued = null,
@@ -296,6 +304,33 @@ function upload() {
   $("upload").click();
 }
 const actions = {
+  review() {
+    return run(async () => {
+      const issues = await api("review", p);
+      modal(
+        "Review drawing",
+        '<div class="fields">' +
+          (issues.length
+            ? issues.map((s) => "<p>" + esc(s) + "</p>").join("")
+            : "No issues found in the checks performed.") +
+          '<p class="hint">Concept checks only. Verify circulation, setbacks and vehicle access manually.</p></div>',
+      );
+    });
+  },
+  split(id, role) {
+    splitForm(p, id, actions, role);
+  },
+  divide(source, req) {
+    return run(async () => {
+      const result = await api("divide", { project: source, ...req });
+      view.interior = false;
+      view.cad = true;
+      view.arch = null;
+      draft.reset();
+      accept(result);
+      draft.choose(req.room);
+    }, "Checking partitions…");
+  },
   commit,
   modal,
   upload,
@@ -313,10 +348,15 @@ const actions = {
       accept(next);
     }, "Checking furniture clearances…");
   },
-  park(key, vehicle) {
+  park(key, vehicle, count = 0) {
     return run(
       async () =>
-        accept(await api("parking/" + key + "?vehicle=" + vehicle, p)),
+        accept(
+          await api(
+            "parking/" + key + "?vehicle=" + vehicle + "&count=" + count,
+            p,
+          ),
+        ),
       "Checking access aisle…",
     );
   },
@@ -388,14 +428,50 @@ const actions = {
     panel();
     if (i) $("inputs").scrollTop = 0;
   },
-  generate: (config) =>
+  generate: (config, allSuites = false) =>
     run(async () => {
       if (
         config.floors < p.config.floors &&
         !confirm("Remove the upper floor interiors? You can undo this change.")
       )
         return;
+      if (
+        allSuites &&
+        !confirm(
+          "Create attached bathrooms on the ground floor in Draw? This uses independent shapes instead of the generated template. Undo restores your starting point.",
+        )
+      )
+        return;
       let result = await api("generate", { project: p, config });
+      if (allSuites) {
+        const notes = result.notes.slice();
+        const bedrooms = result.project.plan.rooms.filter((r) =>
+          ["master", "bed", "bed3"].includes(r.kind),
+        );
+        let converted = freeCopy(result.project);
+        for (const room of bedrooms) {
+          try {
+            result = await api("divide", {
+              project: converted,
+              room: room.id,
+              corner: "auto",
+            });
+            converted = result.project;
+          } catch (err) {
+            throw Error(
+              room.name +
+                " · " +
+                err.message +
+                " Uncheck automatic bathrooms and split the room manually.",
+            );
+          }
+        }
+        result.notes = [
+          ...notes,
+          bedrooms.length +
+            " attached bathrooms added. Select a partition to adjust it.",
+        ];
+      }
       if (
         result.project.unplaced?.length > p.unplaced?.length &&
         !confirm("Some pieces won't fit. Keep them in Unplaced for later?")
@@ -471,8 +547,11 @@ const actions = {
 };
 function panel() {
   if (view.cad) return draft.panel();
+  $("selectionPanel").replaceChildren();
   settingsPanel(p, actions);
   inspector(p, actions);
+  if ($("inspector") && innerWidth > 1160 && visible("Right"))
+    $("selectionPanel").append($("inspector"));
 }
 function switchMode(interior, cad = false) {
   view.selected = null;
@@ -551,7 +630,7 @@ function settings() {
       "</p>" +
       '<p class="copy">Projects use ' +
       esc(status.storage) +
-      " storage, associated with this browser cookie. Export JSON for a portable backup.</p></div>",
+      " storage in this browser on this device. Clearing site data deletes projects. Export JSON for a portable backup.</p></div>",
   );
   $("unit").onchange = () => {
     commit({ ...p, unit: $("unit").value });
@@ -614,10 +693,14 @@ function bind() {
   toggle("Left", innerWidth > 900);
   toggle("Right", innerWidth > 1160);
   for (const side of ["Left", "Right"]) {
-    $("hide" + side).onclick = () => toggle(side, false);
+    $("hide" + side).onclick = () => {
+      toggle(side, false);
+      panel();
+    };
     $("show" + side).onclick = () => {
       if (innerWidth <= 900) toggle(side === "Left" ? "Right" : "Left", false);
       toggle(side, true);
+      panel();
     };
   }
   $("floor").onchange = () =>
@@ -705,17 +788,18 @@ async function boot() {
   }
 }
 function saved(msg) {
-  if (status.temporary && msg === "All changes saved")
-    msg = "Saved temporarily · Export JSON";
   $("status").innerHTML = icon("cloud-check") + esc(msg);
   icons();
 }
 function chat() {
   $("model").innerHTML =
     icon("zap") + (status.gemini ? "Gemini" : "Local commands");
-  $("prompt").disabled = $("send").disabled = p.free;
+  $("prompt").disabled = $("send").disabled = p.free && !p.drawing.length;
+  if (p.free) $("model").innerHTML = icon("zap") + "Local commands";
   $("prompt").placeholder = p.free
-    ? "Available with a generated plan"
+    ? p.drawing.length
+      ? "Try “Add an attached bathroom to Bedroom 1”"
+      : "Draw or generate a room first"
     : "Ask Planora to edit your plan…";
   if (p.free) {
     $("chat").innerHTML =
@@ -810,9 +894,7 @@ async function persist(manual = false) {
       saved(dirty ? "Unsaved changes" : "All changes saved");
       if (manual)
         toast(
-          status.temporary
-            ? "Saved temporarily on Render. Export editable JSON to keep a permanent copy."
-            : "Saved " + info.name,
+          "Saved on this device. Clearing site data deletes local projects. Export JSON for a backup.",
         );
       return true;
     } catch (e) {
@@ -990,6 +1072,7 @@ function exportMenu() {
     "Furnished PDF",
     "Editable JSON",
     "Vector SVG",
+    "DXF outlines",
   ];
   modal(
     "Export project",
@@ -1004,13 +1087,59 @@ function exportMenu() {
       )
       .join(""),
   );
+  const settings = {
+    names: true,
+    measurements: true,
+    furniture: true,
+    zones: p.zones,
+    plot: true,
+    setbacks: true,
+    compass: true,
+  };
+  $("dialogBody").insertAdjacentHTML(
+    "afterbegin",
+    "<details><summary>Visual export options</summary><div class='fields'>" +
+      Object.keys(settings)
+        .map(
+          (k) =>
+            '<label><input id="ex-' +
+            k +
+            '" type="checkbox" ' +
+            (settings[k] ? "checked" : "") +
+            "> " +
+            k +
+            "</label>",
+        )
+        .join("") +
+      "</div></details>",
+  );
   options.forEach(
     (name, k) =>
       ($("out" + k).onclick = () => {
         dialog.close();
         run(async () => {
+          const opts = Object.fromEntries(
+            Object.keys(settings).map((k) => [k, $("ex-" + k).checked]),
+          );
+          if (k === 6) {
+            const { explode, visibleObjects } = await import("./symbols.js");
+            const result = await api("dxf", {
+              elements: [...explode(p), ...visibleObjects(p)].filter(
+                (o) =>
+                  opts.furniture ||
+                  !["asset", "bike", "scooter", "car", "suv"].includes(o.kind),
+              ),
+              names: opts.names,
+            });
+            const url = URL.createObjectURL(
+              new Blob([result.text], { type: "application/dxf" }),
+            );
+            download(url, p.name + ".dxf");
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            return;
+          }
           if (k === 5) {
-            const { svg } = await vector(p, true);
+            const { svg } = await vector(p, true, opts);
             const url = URL.createObjectURL(
               new Blob([svg], { type: "image/svg+xml" }),
             );
@@ -1031,8 +1160,13 @@ function exportMenu() {
           if (k >= 2 && !p.items.length && !p.drawing.length && !p.underlay)
             throw Error("Generate interiors or place an object first.");
           const data =
-            p.free || p.drawing.length
-              ? await rasterize(p, k >= 2)
+            p.free ||
+            p.drawing.length ||
+            opts.zones ||
+            Object.entries(opts).some(([k, v]) => k !== "zones" && !v) ||
+            p.config.plotW !== p.config.w ||
+            p.config.plotH !== p.config.h
+              ? await rasterize(p, k >= 2, opts)
               : snapshot(p, k >= 2);
           const title = p.name + " - " + name.split(" ")[0];
           if (k % 2) {
@@ -1063,10 +1197,12 @@ function exportMenu() {
       }),
   );
 }
+import { command } from "./commands.js";
 function send(text) {
   text = text.trim();
   if (!text || busy) return;
   $("prompt").value = "";
+  if (command(text, p, draft, actions)) return;
   run(
     async () => {
       const lines = [...p.chat, { role: "user", text }];
@@ -1080,6 +1216,22 @@ function send(text) {
           element: view.arch,
         });
         const action = result.action;
+        if (
+          [
+            "generate",
+            "add_bath",
+            "resize",
+            "exchange",
+            "wall",
+            "move_room",
+            "furnish",
+            "kitchen_se",
+          ].includes(action) &&
+          !confirm(result.reply + "\nApply these changes?")
+        ) {
+          chat();
+          return;
+        }
         if (!p.free) view.cad = false;
         if (action === "undo") {
           if (!undo.length)

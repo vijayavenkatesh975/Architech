@@ -8,10 +8,21 @@ export function length(mm, unit) {
   }
   return +(mm / factors[unit]).toFixed(2) + " " + unit;
 }
+export function squareMM(c) {
+  if (!c.points?.length) return c.w * c.h;
+  return (
+    Math.abs(
+      c.points.reduce((sum, [x, y], i) => {
+        const [a, b] = c.points[(i + 1) % c.points.length];
+        return sum + x * b - y * a;
+      }, 0),
+    ) / 2
+  );
+}
 export function area(c, u) {
   const metric = ["m", "cm"].includes(u);
   return (
-    ((c.w * c.h) / (metric ? 1e6 : 92903.04)).toLocaleString("en-US", {
+    (squareMM(c) / (metric ? 1e6 : 92903.04)).toLocaleString("en-US", {
       maximumFractionDigits: metric ? 2 : 1,
     }) + (metric ? " m²" : " sq ft")
   );
@@ -60,8 +71,8 @@ let config, redraw;
 export function scale(c, w, h) {
   const tiny = w < 650;
   return Math.min(
-    (w - (tiny ? 68 : 116)) / c.w,
-    (h - (tiny ? 280 : 202)) / c.h,
+    (w - (tiny ? 68 : 116)) / Math.max(c.w, c.plotW),
+    (h - (tiny ? 280 : 202)) / Math.max(c.h, c.plotH),
   );
 }
 export function position() {
@@ -69,8 +80,14 @@ export function position() {
   const w = stage.width(),
     h = stage.height(),
     s = Math.max(0.003, scale(config, w, h)) * view.zoom;
-  const x = (w - config.w * s) / 2 + view.x,
-    y = (h - config.h * s) / 2 + view.y;
+  const x =
+      (w - config.plotW * s) / 2 +
+      (config.margins?.left ?? config.setback) * s +
+      view.x,
+    y =
+      (h - config.plotH * s) / 2 +
+      (config.margins?.rear ?? config.setback) * s +
+      view.y;
   for (const g of layers.slice(1)) g.setAttrs({ x, y, scaleX: s, scaleY: s });
   $("percent").textContent = Math.round(view.zoom * 100) + "%";
   layers[0].destroyChildren();

@@ -15,6 +15,7 @@ import { layersList } from "./symbols.js";
 const tools = {
   "Walls & spaces": {
     room: ["Room", 4000, 3500, "square-dashed"],
+    polygon: ["Polygon", 0, 0, "pentagon"],
     wall: ["Wall", 3000, 150, "minus"],
     partition: ["Partition", 2300, 95, "columns-2"],
     balcony: ["Balcony", 2600, 1200, "fence"],
@@ -31,6 +32,7 @@ const tools = {
     parking: ["Parking", 8200, 11400, "square-parking"],
     driveway: ["Driveway", 3500, 5300, "route"],
     path: ["Entry / exit", 1200, 3200, "move-up"],
+    suv: ["SUV", 2000, 4900, "car"],
     car: ["Car", 1850, 4600, "car"],
     bike: ["Bike", 800, 2100, "bike"],
     scooter: ["Scooter", 750, 1850, "bike"],
@@ -42,7 +44,10 @@ const tools = {
   },
 };
 export const defs = Object.assign({}, ...Object.values(tools));
+import { facing, linked } from "./planning.js";
 const roles = {
+  dressing: "Dressing room",
+  storage: "Storage",
   living: "Living room",
   bed: "Bedroom",
   master: "Master bedroom",
@@ -98,6 +103,7 @@ export function sync(o, p) {
     (o.kind === "room" ? " · " + area(o, p.unit) : "");
 }
 export function draftPanel(p, a, d) {
+  $("selectionPanel").replaceChildren();
   const t = $("inputs"),
     scroll = t.scrollTop,
     u = p.unit,
@@ -110,7 +116,21 @@ export function draftPanel(p, a, d) {
   if (selected.length) {
     html = `<section class="properties fields"><div class="prophead"><strong>Properties · ${o ? esc(o.kind) : selected.length + " selected"}</strong>${button("release", "x", "", "", "Deselect")}</div>`;
     if (o) {
-      html += `<div class="hint" id="sizeRead"></div>${check("fixed", "Lock object", o.fixed)}<fieldset class="fields" ${locked ? "disabled" : ""}><label>Label<input id="obj-label" maxlength="80" value="${esc(o.label)}"/></label>`;
+      html += `<div class="hint" id="sizeRead"></div>${check("fixed", "Lock object", o.fixed)}<label>Label<input id="obj-label" maxlength="80" ${o.fixed ? "disabled" : ""} value="${esc(o.label)}"/></label><fieldset class="fields" ${locked ? "disabled" : ""}>`;
+      if (["stairs", "window", "door", "entry"].includes(o.kind)) {
+        const types =
+          o.kind === "stairs"
+            ? { straight: "Straight", L: "L-shaped", U: "U-shaped" }
+            : o.kind === "window"
+              ? { plain: "Fixed", sliding: "Sliding", double: "Double" }
+              : { plain: "Single", sliding: "Sliding", double: "Double" };
+        html += option(
+          "obj-variant",
+          "Style",
+          o.variant || Object.keys(types)[0],
+          types,
+        );
+      }
       if (o.kind === "room")
         html += option("obj-role", "Room type", o.role, roles);
       if (
@@ -148,11 +168,26 @@ export function draftPanel(p, a, d) {
         html +=
           option("vehicle", "Parking layout", "car", {
             car: "Cars · 4.6 m",
+            suv: "SUV · 4.9 m",
             bike: "Bikes · 2.1 m",
             scooter: "Scooters · 1.85 m",
           }) +
           button("fillLot", "square-parking", "Arrange parking", "outlineBtn");
     }
+    if (o) {
+      html +=
+        '<div class="hint">Facing · ' + facing(p, o) + " (local top)</div>";
+      if (o.kind === "room" || o.parent)
+        html += button(
+          "splitRoom",
+          "split",
+          linked(p, o) ? "Edit split / merge" : "Add attached room / split",
+          "outlineBtn",
+        );
+    }
+    html +=
+      button("flipCad", "flip-horizontal", "Flip horizontal", "outlineBtn") +
+      button("flipYcad", "flip-vertical", "Reverse facing", "outlineBtn");
     html += `<div class="cad-buttons">${button("cad-copy", "copy", "", "outlineBtn", "Duplicate (Ctrl+D)")}${button("cad-rotate", "rotate-cw", "", "outlineBtn", "Rotate (R)")}${selected.length === 2 ? button("cad-swap", "arrow-left-right", "", "outlineBtn", "Swap positions") : ""}${button("cad-delete", "trash-2", "", "outlineBtn", "Delete")}</div><p class="hint">Shift-click to select more. Select two to swap positions.</p></section>`;
   }
   html += `<div class="draft-options fields">${button("uploadPlan", "file-up", "Import plan", "outlineBtn")}`;
@@ -170,7 +205,27 @@ export function draftPanel(p, a, d) {
     .join(
       "",
     )}${check("multi", "Select multiple", d.multi)}${check("align", "Align to nearby edges", view.wallSnap)}${p.drawing.length ? option("objectList", "Select an object", "", { "": "Find by name", ...Object.fromEntries(p.drawing.map((el, i) => [el.id, i + 1 + " · " + (el.label || el.kind)])) }) : ""}</div></details><p class="hint">Drag a tool onto the plan or choose one and click to place. Press Esc to cancel.</p></div>`;
-  t.innerHTML = html + categories();
+  t.innerHTML =
+    html +
+    '<div class="fields draft-options">' +
+    button("checkDrawing", "list-checks", "Review drawing", "outlineBtn") +
+    '<label>Search tools<input type="search" id="findTool" placeholder="Try bed or door"></label></div>' +
+    categories();
+  $("checkDrawing").onclick = a.review;
+  $("findTool").oninput = (e) => {
+    const q = e.target.value.toLowerCase();
+    for (const folder of t.querySelectorAll(".palette")) {
+      let matches = 0;
+      for (const el of folder.querySelectorAll("[data-tool]")) {
+        el.hidden = !el.textContent.toLowerCase().includes(q);
+        if (!el.hidden) matches++;
+      }
+      folder.hidden = !matches;
+      folder.open = q
+        ? !!matches
+        : expanded.has(folder.querySelector("summary").textContent);
+    }
+  };
   t.scrollTop = scroll;
   $("bottom").innerHTML = button(
     "arrange",
@@ -212,6 +267,8 @@ export function draftPanel(p, a, d) {
     el.onclick = () => d.arm(el.dataset.tool);
   }
   if (selected.length) {
+    $("flipCad").onclick = () => d.command("flipX");
+    $("flipYcad").onclick = () => d.command("flipY");
     $("release").onclick = () => d.choose(null);
     for (const el of t.querySelectorAll(".cad-buttons button")) {
       el.disabled = locked && el.id !== "cad-copy";
@@ -219,7 +276,11 @@ export function draftPanel(p, a, d) {
     }
   }
   if (o) {
+    if ($("splitRoom"))
+      $("splitRoom").onclick = () => a.split(o.parent || o.id);
     sync(o, p);
+    if (o.kind === "partition" && o.parent)
+      $("sizeRead").textContent += " · Drag this divider to resize both rooms.";
     $("fixed").onchange = (e) => d.field("fixed", e.target.checked);
     for (const el of t.querySelectorAll('[id^="obj-"]')) {
       const key = el.id.slice(4);
@@ -238,5 +299,12 @@ export function draftPanel(p, a, d) {
     if ($("fillLot"))
       $("fillLot").onclick = () => a.park(o.id, $("vehicle").value);
   }
+  const properties = t.querySelector(".properties");
+  if (
+    properties &&
+    innerWidth > 1160 &&
+    !document.body.classList.contains("noRight")
+  )
+    $("selectionPanel").append(properties);
   icons();
 }

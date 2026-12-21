@@ -4,9 +4,7 @@
 
 Planora AI is a browser-based floor plan studio for exploring house layouts, furniture placement and parking. Start from measurements, sketch freely, or trace a drawing you already have. The same project holds the plan, furniture, measurements and orientation.
 
-**Save a portable copy.** The live demo uses SQLite on Render Free. Its local data can disappear when the service sleeps, restarts or redeploys. Use **Export → Editable JSON** before leaving. The first visit after inactivity can take a moment. See [Render Free storage](https://render.com/docs/free#ephemeral-filesystem).
-
-![Generated two-bedroom plan with dimensions and plan settings](docs/screenshots/plan.png)
+**Save a portable copy.** Projects autosave in IndexedDB in this browser profile for this site. Clearing site data can erase them. Export editable JSON to back up or move a project. The hosted demo may take a moment to wake up.
 
 ## Try it in five minutes
 
@@ -17,6 +15,28 @@ Planora AI is a browser-based floor plan studio for exploring house layouts, fur
 5. Use the project name to rename or reopen a saved project. Export a PNG for sharing, an A3 PDF, a vector SVG or an editable JSON file. **Project menu → Import JSON** restores the complete project.
 
 ![Interior mode with an editable furniture selection](docs/screenshots/selected.png)
+
+## Two attached bathrooms
+
+1. Start with a 40 × 30 ft independent house and **2 BHK**. Open **Room configuration**, check **Attached bathroom in each bedroom** and generate. The existing common bath stays in the layout.
+2. For just one bathroom, generate without the checkbox. Select the bedroom and use the split control in its properties. Try a 5 × 7 ft attached bathroom. Let the editor find a clear corner or choose one yourself. Move any conflicting furniture first.
+3. Drag a partition to change the bathroom size. Check the remaining bedroom area and the connecting door. Reopen the subdivision controls to change the split or merge it back into the bedroom.
+
+![Two bedrooms with their own bathrooms](docs/screenshots/subdivision.png)
+
+Splitting converts the plan to Draw. Export JSON before conversion to keep a connected template too. Each axis-aligned rectangular parent supports one rectangular subdivision. A corner cut creates an L-shaped remainder inside the same footprint. Check door clearance and walking space manually.
+
+### Site and direction
+
+Enter the four setbacks to see the available footprint. Choose optional room preferences before generation to compare up to four variants. Open the compass to change orientation or show the Vastu zones. Select a furnishing to inspect its facing and rotate it. Preferences are advisory and may conflict. Review the actual result.
+
+### Drawing by measurement
+
+In Draw, drag a room or wall and watch the live measurements. Use Enter for exact measurements during placement. For a polygon, click successive corners and press Enter to finish. Shift-select multiple objects, copy and paste with Ctrl+C and Ctrl+V, or right-click for editing actions. Use **Review drawing** to look for conflicts.
+
+![Room preview with live dimensions](docs/screenshots/drawing-live.png)
+
+Use export options to include labels, measurements, furniture, setbacks or zones in visual exports. DXF provides simplified millimetre linework. Use JSON to retain editable relationships and settings. Stair turns and parking footprints are schematic. Verify manoeuvring, access and construction dimensions separately.
 
 ## Drawing tools
 
@@ -31,7 +51,7 @@ Use **Draw by hand** for an empty sheet or **Draw** to add objects over a connec
 | View | Wheel zoom, pan, fit, dot grid, grid snap, alignment guides, layer visibility and light or dark theme |
 | Properties | Centre coordinates, width, depth, rotation, room type, colour and object lock |
 
-**Connected and independent editing.** In Blueprint, moving shared walls keeps rooms joined. In Draw, **Edit generated shapes** converts the generated floors into independent objects for arbitrary rotation, duplication, swapping and deletion. Undo restores the conversion during the session. Export JSON beforehand to keep both versions. The independent version uses overlap and sheet-boundary warnings. It does not regenerate shared walls, retain surface textures or accept assistant edits. Labels and objects are separate from the original imported pixels.
+**Connected and independent editing.** In Blueprint, moving shared walls keeps rooms joined. In Draw, **Edit generated shapes** converts the generated floors into independent objects for arbitrary rotation, duplication, swapping and deletion. Undo restores the conversion during the session. Export JSON beforehand to keep both versions. The independent version uses overlap and sheet-boundary warnings. Draw can adjust matching full edges and linked partitions. Arbitrary wall networks and original surface textures are unsupported. Draw understands limited local commands such as adding an attached bathroom to a bedroom. Use Blueprint for Gemini-assisted template changes. Labels and objects are separate from the original imported pixels.
 
 Select two objects with Shift-click and use **Swap positions**. On touch screens, enable **Select multiple** under **Layers & units**. Use the object list to reach shapes beneath furniture. Layer switches affect independent objects and the imported background. Hidden objects still occupy space during automatic placement.
 
@@ -73,7 +93,7 @@ The demonstration uses a 1.85 × 4.6 m car, a 2.6 × 5.3 m bay and a 6 m aisle. 
 
 ## Run locally
 
-Use Python 3.11 or newer, Node.js 20 or newer, npm and Git. Run all commands from the repository directory. The first run creates a local SQLite database.
+Use Python 3.11 or newer, Node.js 20 or newer, npm and Git. Run all commands from the repository directory. No database setup is required.
 
 ### Windows PowerShell
 
@@ -107,7 +127,7 @@ No account or API key is required for local commands. On a generated plan, try �
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Defaults to `sqlite:///./planora.db` |
+| `ARCHITECH_LEGACY_API` | Leave unset. Only legacy server storage tests need the old API and optional `DATABASE_URL`. |
 | `GEMINI_API_KEY` | Optional server-side secret. Keep it out of Git, screenshots and the browser. |
 | `GEMINI_MODEL` | Defaults to `gemini-3.5-flash-lite`. Choose a model available to your key. |
 | `SECURE_COOKIES` | Use `false` for local HTTP and `true` for hosted HTTPS. |
@@ -124,10 +144,10 @@ flowchart LR
     A --> I[Drawing import and OpenCV]
     A --> C[Local commands or Gemini]
     C --> G
-    A --> S[SQLAlchemy and SQLite]
+    UI --> S[IndexedDB project storage]
 ```
 
-The browser stores measurements as integer millimetres and converts the display units on demand. Vanilla JavaScript modules share the project and undo history. Tailwind CSS, custom CSS, Lucide and Konva provide the studio interface. jsPDF creates PDFs. FastAPI validates edits, runs geometry and placement checks, and stores versioned projects scoped to a browser cookie. File readers use Pillow, PDFium, resvg and ezdxf. The theme preference lives in browser storage.
+The browser stores measurements as integer millimetres and converts the display units on demand. Vanilla JavaScript modules share the project and undo history. Tailwind CSS, custom CSS, Lucide and Konva provide the studio interface. jsPDF creates PDFs. FastAPI validates edits and runs geometry and placement checks. File readers use Pillow, PDFium, resvg and ezdxf. The theme preference lives in browser storage.
 
 ```text
 app/
@@ -135,6 +155,7 @@ app/
   geometry.py, editing.py          Connected architectural model
   interiors.py, layout.py          Furniture and parking clearances
   plan_import.py                   File readers and detection
+  rooms.py, review.py             Subdivision and drawing checks
   assistant.py, compass.py         Commands and orientation
 web/
   index.html, studio.js            Workspace, project history and exports
@@ -149,9 +170,11 @@ docs/screenshots/                  Studio screenshots
 render.yaml                        Render Blueprint
 ```
 
+In `web/`, planning.js and geometry.js manage site and drawing geometry, commands.js handles local instructions and storage.js saves browser projects.
+
 ## Tests
 
-Run `python -m pytest -q` in the project environment. Browser checks use an isolated SQLite database, a local server on port 8124 and Chrome. Install the optional test dependency with `python -m pip install playwright`. With the virtual environment active and Chrome installed, run these PowerShell commands.
+Run `python -m pytest -q` in the project environment. Browser checks use a temporary local server on a free port and Chrome. Install the optional test dependency with `python -m pip install playwright`. With the virtual environment active and Chrome installed, run these PowerShell commands.
 
 ```powershell
 python tests/browser.py
@@ -161,6 +184,9 @@ Remove-Item Env:PLANORA_EDITOR_TEST
 $env:PLANORA_DRAFT_TEST = "1"
 python tests/browser.py
 Remove-Item Env:PLANORA_DRAFT_TEST
+$env:PLANORA_PLANNING_TEST = "1"
+python tests/browser.py
+Remove-Item Env:PLANORA_PLANNING_TEST
 ```
 
 ## Deploy from GitHub to Render
@@ -174,7 +200,7 @@ The [live service](https://architech-bxcb.onrender.com/) tracks `main`. For a fo
 | Build command | `pip install -r requirements.txt && npm ci --include=dev && npm run build` |
 | Start command | `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
 | Health check | `/api/status` |
-| Environment | `SECURE_COOKIES=true`. Add the optional Gemini key in Render's Environment page. SQLite works without a separate database. |
+| Environment | `SECURE_COOKIES=true`. Add the optional Gemini key in Render's Environment page. Projects stay in the browser. |
 
 After deployment, check [service status](https://architech-bxcb.onrender.com/api/status), generate a plan and export a JSON backup. The status endpoint reports whether a key is present. A successful assistant response verifies model access.
 
@@ -183,4 +209,5 @@ After deployment, check [service status](https://architech-bxcb.onrender.com/api
 - OCR and editable polygon rooms for irregular scans.
 - Multi-page import and richer DXF block and dimension support.
 - Vehicle turning-path simulation and site-specific clearance profiles.
-- Optional durable project storage and authenticated collaboration.
+- PostgreSQL, user accounts, cloud backup, version history, device sync and multi-user editing.
+- Advanced 3D, structural design, electrical and plumbing plans, cost estimates, native DWG and local building regulation checks.

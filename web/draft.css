@@ -1,3 +1,43 @@
+#inputs .palette button[hidden],
+#inputs .palette[hidden] {
+  display: none !important;
+}
+#selectionPanel:empty {
+  display: none;
+}
+#selectionPanel:not(:empty) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#selectionPanel:not(:empty) + #chat {
+  display: none;
+}
+#right:has(#selectionPanel:not(:empty)) .panelhead h2 {
+  font-size: 0;
+  gap: 0;
+}
+#right:has(#selectionPanel:not(:empty)) .panelhead h2:after {
+  content: "Properties";
+  font-size: 14px;
+  margin-left: 9px;
+}
+#selectionPanel .properties {
+  background: transparent;
+}
+#inputs [hidden] {
+  display: none !important;
+}
+#coords {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 960px) {
+  #coords {
+    display: none;
+  }
+}
 #draft {
   position: absolute;
   inset: 0;
@@ -220,3 +260,4 @@
     margin-bottom: 9px;
   }
 }
+#gestureTip{background:#392d73;width:max-content;max-width:90%}
