@@ -50,7 +50,13 @@ def split_line(c, rooms, vertical, coord, low, high, delta):
     if coord in (0, span):
         # Outer edges resize the footprint. Rebase its top left to (0,0).
         new = span + delta if coord else span - delta
-        if not 0 < new <= getattr(c, "plot" + size.upper()) - 2 * c.setback:
+        sides = ("left", "right") if vertical else ("front", "rear")
+        if (
+            not 0
+            < new
+            <= getattr(c, "plot" + size.upper())
+            - sum(c.margins.get(k, c.setback) for k in sides)
+        ):
             raise ValueError("The exterior wall would exceed the plot or setback.")
         setattr(c, size, new)
         low, high = 0, 100000

@@ -11,6 +11,7 @@ from .interiors import CATALOG, SCHEMES, Space, candidates, footprint
 from .schema import Element, Item, Room
 
 VEHICLES = {
+    "suv": (2000, 4900, 2900, 5700, 6500),
     "car": (1850, 4600, 2600, 5300, 6000),
     "bike": (800, 2100, 1200, 2500, 3000),
     "scooter": (750, 1850, 1150, 2250, 2700),
@@ -18,6 +19,15 @@ VEHICLES = {
 
 
 def shape(i):
+    if i.points:
+        from shapely.geometry import Polygon
+
+        poly = Polygon(
+            [(round(i.x - i.w / 2) + x, round(i.y - i.h / 2) + y) for x, y in i.points]
+        )
+        if not poly.is_valid or not poly.area:
+            raise ValueError("Room outline crosses itself.")
+        return rotate(poly, i.rotation, origin=(i.x, i.y))
     return rotate(
         box(i.x - i.w / 2, i.y - i.h / 2, i.x + i.w / 2, i.y + i.h / 2), i.rotation
     )
@@ -51,7 +61,7 @@ def obstacles(p, ignore):
         yield line(i).buffer(i.span if i.kind != "window" else 450)
 
 
-def parking(p, key, vehicle):
+def parking(p, key, vehicle, count=0):
     if p.underlay and not p.calibrated:
         raise ValueError("Calibrate the drawing before arranging vehicles.")
     lot = next((i for i in p.drawing if i.id == key and i.kind == "parking"), None)
@@ -111,6 +121,12 @@ def parking(p, key, vehicle):
             additions.append(
                 part(vehicle, x, lot.h / 2 - aisle - depth / 2, w, h, vehicle.title())
             )
+    if count:
+        if count < 0 or count > len(additions):
+            raise ValueError(
+                f"Only {len(additions)} clear bays fit. Enlarge the lot or remove obstacles."
+            )
+        additions = additions[:count]
     if not additions:
         raise ValueError("No clear parking bays. Move or resize the area.")
     p.drawing.extend([lane, *additions])

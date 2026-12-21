@@ -10,8 +10,6 @@ services:
     startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/status
     envVars:
-      - key: DATABASE_URL
-        value: sqlite:///./planora.db
       # Add optional GEMINI_API_KEY privately in the Render dashboard.
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite

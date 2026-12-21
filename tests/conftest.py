@@ -9,6 +9,7 @@ from app.main import app
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path}/test.db")
+    monkeypatch.setenv("ARCHITECH_LEGACY_API", "true")
     monkeypatch.setattr(db, "engine", engine)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("SECURE_COOKIES", "false")

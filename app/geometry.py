@@ -82,7 +82,11 @@ def template(c, prefix):
 
 
 def layout(c):
-    if c.w + 2 * c.setback > c.plotW or c.h + 2 * c.setback > c.plotH:
+    m = c.margins
+    if (
+        c.w + m.get("left", c.setback) + m.get("right", c.setback) > c.plotW
+        or c.h + m.get("front", c.setback) + m.get("rear", c.setback) > c.plotH
+    ):
         raise ValueError(
             "Building and setbacks exceed the plot. Reduce the footprint or setback."
         )

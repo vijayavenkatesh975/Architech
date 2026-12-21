@@ -69,6 +69,11 @@ class Snapshot(Base):
 
 
 def workspace(request: Request, response: Response):
+    if os.getenv("ARCHITECH_LEGACY_API") != "true":
+        raise HTTPException(
+            410,
+            "Project storage is now local to your browser. Use JSON to transfer projects.",
+        )
     with Session(engine) as db:
         token = request.cookies.get("planora")
         person = db.get(User, token) if token else None

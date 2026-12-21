@@ -13,14 +13,16 @@ from .floors import check_interiors, switch_floor
 from .interiors import CATALOG, furnish, place, validate_items
 from .layout import arrange, parking
 from .plan_import import blank, parse
-from .schema import Config, Model, Project
+from .rooms import Division, divide
+from .schema import Config, Element, Model, Project
 from .validation import canonical
 from .vastu import report, solve
 
 
 @asynccontextmanager
 async def lifespan(app):
-    db.Base.metadata.create_all(db.engine)
+    if os.getenv("ARCHITECH_LEGACY_API") == "true":
+        db.Base.metadata.create_all(db.engine)
     yield
 
 
@@ -42,8 +44,7 @@ async def stale(_, exc):
 def status():
     return {
         "gemini": bool(os.getenv("GEMINI_API_KEY")),
-        "storage": db.engine.dialect.name,
-        "temporary": bool(os.getenv("RENDER")) and db.engine.dialect.name == "sqlite",
+        "storage": "IndexedDB",
     }
 
 
@@ -88,7 +89,7 @@ def checked(p, notes=None):
     check_interiors(p)
     return {
         "project": p,
-        "vastu": report(p.config, p.plan, p.drawing),
+        "vastu": report(p.config, p.plan, p.drawing, p.items),
         "notes": notes or [],
     }
 
@@ -106,6 +107,20 @@ def upload(file: UploadFile):
     return checked(parse(file.filename or "", data))
 
 
+@app.post("/api/review")
+def check_drawing(p: Project):
+    from .review import review
+
+    checked(p)
+    return review(p)
+
+
+@app.post("/api/divide")
+def division(req: Division):
+    checked(req.project)
+    return checked(req.project, divide(req))
+
+
 @app.post("/api/arrange")
 def arrange_drawing(p: Project, room: str = ""):
     checked(p)
@@ -113,9 +128,42 @@ def arrange_drawing(p: Project, room: str = ""):
 
 
 @app.post("/api/parking/{key}")
-def arrange_parking(key: str, p: Project, vehicle: str = "car"):
+def arrange_parking(key: str, p: Project, vehicle: str = "car", count: int = 0):
     checked(p)
-    return checked(p, parking(p, key, vehicle))
+    return checked(p, parking(p, key, vehicle, count))
+
+
+class DXFRequest(Model):
+    elements: list[Element]
+    names: bool = True
+
+
+@app.post("/api/dxf")
+def dxf(req: DXFRequest):
+    from io import StringIO
+
+    import ezdxf
+
+    from .layout import shape
+
+    if len(req.elements) > 1500:
+        raise ValueError("Too many elements for DXF export.")
+    doc = ezdxf.new("R2013", units=ezdxf.units.MM)
+    space = doc.modelspace()
+    for o in req.elements:
+        attrs = {"layer": o.kind}
+        if o.kind not in ("label", "dimension"):
+            coords = list(shape(o).exterior.coords)[:-1]
+            space.add_lwpolyline(
+                [(x, -y) for x, y in coords], close=True, dxfattribs=attrs
+            )
+        if o.label and (o.kind == "label" or (o.kind == "room" and req.names)):
+            space.add_text(
+                " ".join(o.label.split()), height=175, dxfattribs=attrs
+            ).set_placement((o.x, -o.y))
+    stream = StringIO()
+    doc.write(stream)
+    return {"text": stream.getvalue()}
 
 
 @app.get("/api/catalog")
@@ -165,7 +213,36 @@ def generate(req: Generation):
         raise ValueError(
             "Start a new project to generate a template. Your drawing is preserved."
         )
+    initial = p.free
     p.free = False
+    if initial and req.config.preferences:
+        choices = []
+        for mirror, reverse in [
+            (False, False),
+            (True, False),
+            (False, True),
+            (True, True),
+        ]:
+            c = req.config.model_copy(deep=True)
+            c.mirror ^= mirror
+            c.reverse ^= reverse
+            try:
+                candidate = p.model_copy(deep=True)
+                reconfigure(candidate, c)
+            except ValueError:
+                continue
+            positions = report(c, candidate.plan)["positions"]
+            missing = [
+                f"{key} requested {goal}, available {positions.get(key, 'only with a different room list')}"
+                for key, goal in req.config.preferences.items()
+                if positions.get(key) != goal
+            ]
+            choices.append((candidate, missing))
+        if choices:
+            selected, missing = min(choices, key=lambda pair: len(pair[1]))
+            return checked(
+                selected, ["Try the compass or swap rooms. " + note for note in missing]
+            )
     return checked(p, reconfigure(p, req.config))
 
 

@@ -50,6 +50,43 @@ def canonical(p):
     from .interiors import CATALOG
 
     for floor in [p, *p.otherFloors.values()]:
+        from .layout import shape
+
+        elements = {o.id: o for o in floor.drawing}
+        for obj in floor.drawing:
+            if obj.points:
+                if (
+                    len(obj.points) < 3
+                    or obj.kind != "room"
+                    or any(
+                        x < 0 or x > obj.w or y < 0 or y > obj.h for x, y in obj.points
+                    )
+                ):
+                    raise ValueError("Invalid room outline. Check the vertices.")
+                shape(obj)
+            if obj.parent:
+                parent = elements.get(obj.parent)
+                if (
+                    not parent
+                    or parent.kind != "room"
+                    or parent.parent
+                    or not parent.points
+                ):
+                    raise ValueError("Missing subdivision parent.")
+                if (
+                    obj.kind == "room"
+                    and shape(parent).intersection(shape(obj)).area > 0
+                ):
+                    raise ValueError("Attached room overlaps the parent.")
+            if obj.wallId:
+                wall = elements.get(obj.wallId)
+                if (
+                    not wall
+                    or wall.kind not in ("wall", "partition")
+                    or not shape(wall).buffer(2).covers(shape(obj))
+                ):
+                    raise ValueError("Opening must fit its wall.")
+
         if any(i.kind == "asset" and i.asset not in CATALOG for i in floor.drawing):
             raise ValueError("Unknown drawing asset.")
     if p.free:

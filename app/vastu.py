@@ -6,7 +6,7 @@ from .schema import Config
 from .validation import validate_plan
 
 
-def report(c, p, drawing=()):
+def report(c, p, drawing=(), items=()):
     door = next((o for o in p.openings if o.kind == "entry"), None)
     entry = (
         COMPASS[
@@ -21,10 +21,18 @@ def report(c, p, drawing=()):
     )
     positions = {"entry": entry, **{r.id: bearing(c, r) for r in p.rooms}}
     names = {"entry": "Entrance", **{r.id: r.name for r in p.rooms}}
-    for item in drawing:
-        if item.kind == "room":
+    for item in [*drawing, *items]:
+        if getattr(item, "kind", "asset") in (
+            "room",
+            "asset",
+            "parking",
+            "entry",
+            "door",
+            "window",
+            "stairs",
+        ):
             positions[item.id] = COMPASS[direction(c, item.x, item.y)]
-            names[item.id] = item.label or "Room"
+            names[item.id] = getattr(item, "label", "") or item.asset or item.kind
     rules = [
         {
             "id": k,

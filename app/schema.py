@@ -45,6 +45,10 @@ class Config(Model):
     plotH: Length = 9144
     w: Length = 12192
     h: Length = 9144
+    margins: dict[
+        Literal["front", "rear", "left", "right"],
+        Annotated[int, Field(ge=0, le=100000)],
+    ] = Field(default_factory=dict)
     setback: int = Field(0, ge=0, le=20000)
     facing: Direction = "North"
     road: Direction = "North"
@@ -148,6 +152,7 @@ class Element(Model):
         "driveway",
         "path",
         "car",
+        "suv",
         "bike",
         "scooter",
         "dimension",
@@ -165,6 +170,11 @@ class Element(Model):
     flipY: bool = False
     color: Color | None = None
     detected: bool = False
+    parent: Key | None = None
+    wallId: Key | None = None
+    corner: Key | None = None
+    variant: Key | None = None
+    points: list[tuple[int, int]] = Field(default_factory=list, max_length=100)
     printed: bool = False
     fixed: bool = False
 
@@ -192,6 +202,7 @@ class Project(Interior):
     underlay: str | None = Field(
         None, max_length=6000000, pattern=r"^data:image/png;base64,[A-Za-z0-9+/]+=*$"
     )
+    zones: bool = False
     calibrated: bool = False
     hidden: list[
         Literal[
