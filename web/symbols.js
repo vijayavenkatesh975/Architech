@@ -1,0 +1,244 @@
+import { length, area } from "./canvas.js";
+import { esc } from "./panel.js";
+import { bearings } from "./architecture.js";
+
+export const layersList = [
+  "Original",
+  "Spaces",
+  "Structure",
+  "Interiors",
+  "Vehicles",
+  "Annotations",
+];
+export const layerOf = (o) =>
+  ["room", "balcony", "parking", "driveway", "path"].includes(o.kind)
+    ? "Spaces"
+    : o.kind === "asset"
+      ? "Interiors"
+      : ["car", "bike", "scooter"].includes(o.kind)
+        ? "Vehicles"
+        : ["dimension", "label"].includes(o.kind)
+          ? "Annotations"
+          : "Structure";
+export const order = (o) =>
+  layersList.indexOf(layerOf(o)) * 10 +
+  (["door", "entry", "window", "passage", "driveway", "path"].includes(o.kind)
+    ? 1
+    : 0);
+export const visibleObjects = (p) =>
+  p.drawing
+    .filter((o) => !p.hidden.includes(layerOf(o)))
+    .sort((a, b) => order(a) - order(b));
+export function explode(p, floor = p) {
+  const segment = (w, kind) => ({
+    id: crypto.randomUUID(),
+    kind,
+    label: kind,
+    w: w.span,
+    h: p.config.wall,
+    x: Math.round(w.x + (w.vertical ? 0 : w.span / 2)),
+    y: Math.round(w.y + (w.vertical ? w.span / 2 : 0)),
+    rotation: w.vertical ? 90 : 0,
+  });
+  return [
+    ...p.plan.rooms.map((r) => ({
+      id: r.id,
+      kind: r.kind === "parking" ? "parking" : "room",
+      role: r.kind,
+      label: r.name,
+      x: Math.round(r.x + r.w / 2),
+      y: Math.round(r.y + r.h / 2),
+      w: r.w,
+      h: r.h,
+      rotation: 0,
+    })),
+    ...p.plan.walls.map((w) => ({
+      ...segment(w, "wall"),
+      color: floor.wallColor,
+    })),
+    ...p.plan.openings.map((o) => ({
+      ...segment(o, o.kind),
+      flipY: o.vertical ? o.side > 0 : o.side < 0,
+    })),
+    ...floor.items.map(({ room, ...i }) => ({
+      ...i,
+      kind: "asset",
+      label: i.asset,
+    })),
+  ];
+}
+
+const transform = (o) => `translate(${o.x} ${o.y}) rotate(${o.rotation})`;
+export function symbol(
+  o,
+  unit,
+  dark = false,
+  sources = {},
+  interior = true,
+  original = false,
+) {
+  const printed = original && o.detected && o.printed;
+  const { w, h, kind: k } = o,
+    x = -w / 2,
+    y = -h / 2;
+  const ink = dark ? "#dce6ff" : "#253955",
+    blue = dark ? "#96ccff" : "#236dad",
+    tint = o.color || blue;
+  const rect = `x="${x}" y="${y}" width="${w}" height="${h}"`;
+  const text = (s, offset = 0, size = 240, fill = ink) =>
+    `<text x="0" y="${offset}" fill="${fill}" stroke="none" text-anchor="middle" dominant-baseline="central" font-size="${Math.min(size, (w * 1.64) / Math.max(1, [...s].length))}" font-family="Inter,Arial,sans-serif" font-weight="600">${esc(s)}</text>`;
+  const line = (d, opts = "") => `<path d="${d}" ${opts}/>`;
+  let body = "";
+  const name = o.label || k;
+  if (k === "asset") {
+    const key = o.asset + (interior ? "" : "-line");
+    body =
+      `<image ${rect} preserveAspectRatio="none" href="${sources[key] || "/assets/" + key + ".svg"}"/>` +
+      (o.color
+        ? `<rect ${rect} fill="${o.color}" opacity=".25" stroke="none"/>`
+        : "");
+  } else if (["wall", "partition"].includes(k)) {
+    body = `<rect ${rect} stroke="none" fill="${o.color || (k === "wall" ? ink : "#8191a5")}"/>`;
+  } else if (["door", "entry", "window", "passage"].includes(k)) {
+    body = `<rect ${rect} fill="${dark ? "#202b40" : "white"}" stroke="none"/>`;
+    if (k === "window")
+      body += `<rect ${rect} stroke="${tint}" />` + line(`M${x} 0H${-x}`);
+    if (k === "door" || k === "entry")
+      body += line(
+        `M${x} 0v${w} A${w} ${w} 0 0 0 ${-x} 0`,
+        `stroke="${k === "entry" ? "#109e87" : ink}"`,
+      );
+  } else if (k === "dimension") {
+    body =
+      line(`M${x} 0H${-x}M${x} ${y}v${h}M${-x} ${y}v${h}`) +
+      text(length(w, unit), -h * 0.65, h * 0.82, tint);
+  } else if (k === "label")
+    body = printed ? "" : text(name, 0, h * 0.84, o.color || ink);
+  else if (k === "car") {
+    body = `<svg ${rect} viewBox="0 0 100 240" preserveAspectRatio="none" stroke-width="2" stroke="#213653"><rect x="4" y="2" width="92" height="236" rx="22" fill="${o.color || "#91acc7"}"/><path d="M10 53Q50 39 90 53L80 86H20ZM19 160H81L90 190Q50 201 10 190ZM10 73L16 89V162L10 179ZM90 73L84 89V162L90 179Z" fill="#32475d"/><path d="M13 17l17 -8M87 17L70 9" stroke="white" stroke-width="6"/><path d="M14 224h18M68 224h18" stroke="#c34059" stroke-width="6"/></svg>`;
+  } else if (["bike", "scooter"].includes(k)) {
+    body = `<svg ${rect} viewBox="0 0 80 200" preserveAspectRatio="none" stroke="#263854" stroke-width="4"><path d="M40 10V190" stroke-width="16" stroke-linecap="round"/><rect x="14" y="39" width="52" height="130" rx="25" fill="${o.color || (k === "bike" ? "#c47e52" : "#83c7c3")}"/><rect x="20" y="93" width="40" height="65" rx="15" fill="#334961"/><path d="M3 58L40 44L77 58" stroke-width="6"/></svg>`;
+  } else {
+    const parking = ["parking", "driveway", "path"].includes(k);
+    const fill = parking ? "#1d987b" : o.color || "#6c70de";
+    body = `<rect ${rect} stroke="${fill}" fill="${fill}" fill-opacity=".085" ${parking ? 'stroke-dasharray="110 60"' : ""}/>`;
+    if (k === "stairs")
+      for (let j = 1; j < 13; j++)
+        body += line(`M${x} ${y + (h * j) / 13}h${w}`);
+    if (k === "lift")
+      body += line(`M${x} ${y}L${-x} ${-y}M${-x} ${y}L${x} ${-y}`);
+    if (k === "balcony") body += line(`M${x} ${y + 100}h${w}`);
+    if (k === "stairs" || k === "path")
+      body += line(
+        `M0 ${h * 0.38}V${-h * 0.38}l-140 170m140 -170l140 170`,
+        `stroke-width="42"`,
+      );
+    else if (k !== "lift") {
+      const size = Math.min(265, h / 4);
+      body +=
+        (printed ? "" : text(name, -size * 0.55, size)) +
+        text(
+          k === "room"
+            ? area(o, unit)
+            : length(w, unit) + " × " + length(h, unit),
+          size * (printed ? 1.35 : 0.68),
+          size * 0.77,
+          tint,
+        );
+    }
+  }
+  return `<g data-object="${o.id}" transform="${transform(o)}" fill="none" stroke="${ink}" stroke-width="22" opacity="${o.detected ? 0.62 : 1}"><rect ${rect} stroke="none" fill="transparent"/><g transform="scale(${o.flipX ? -1 : 1} ${o.flipY ? -1 : 1})">${body}</g></g>`;
+}
+
+export function handles(o, s, multiple) {
+  const x = o.w / 2,
+    y = o.h / 2,
+    r = 5 / s;
+  let out = `<rect x="${-x}" y="${-y}" width="${o.w}" height="${o.h}" fill="none" pointer-events="none"/>`;
+  if (!multiple && !o.fixed) {
+    out += `<path d="M0 ${-y}v${-5 * r}"/>`;
+    for (const [id, a, b, cursor] of [
+      ["nw", -x, -y, "nwse"],
+      ["ne", x, -y, "nesw"],
+      ["se", x, y, "nwse"],
+      ["sw", -x, y, "nesw"],
+      ["e", x, 0, "ew"],
+      ["w", -x, 0, "ew"],
+      ["s", 0, y, "ns"],
+      ["n", 0, -y, "ns"],
+      ["rotate", 0, -y - r * 5, "grab"],
+    ]) {
+      out += `<circle data-handle="${id}" data-id="${o.id}" cx="${a}" cy="${b}" r="${r}" style="cursor:${cursor === "grab" ? cursor : cursor + "-resize"}" fill="${id === "rotate" ? "#8357ff" : "white"}"/>`;
+    }
+  }
+  return `<g transform="${transform(o)}" stroke="#7754ed" stroke-width="${1.6 / s}">${out}</g>`;
+}
+
+export function extent(p) {
+  let x = 0,
+    y = 0,
+    right = p.config.w,
+    bottom = p.config.h;
+  for (const o of visibleObjects(p)) {
+    const angle = (o.rotation * Math.PI) / 180,
+      c = Math.abs(Math.cos(angle)),
+      s = Math.abs(Math.sin(angle));
+    const h = ["door", "entry"].includes(o.kind) ? o.w * 2 : o.h;
+    const a = (o.w * c + h * s) / 2,
+      b = (o.w * s + h * c) / 2;
+    x = Math.min(x, o.x - a);
+    y = Math.min(y, o.y - b);
+    right = Math.max(right, o.x + a);
+    bottom = Math.max(bottom, o.y + b);
+  }
+  return { x, y, w: right - x, h: bottom - y };
+}
+export async function vector(p, interior) {
+  const objects = [...explode(p), ...visibleObjects(p)].sort(
+    (a, b) => order(a) - order(b),
+  );
+  const sources = {};
+  await Promise.all(
+    [
+      ...new Set(
+        objects
+          .filter((o) => o.kind === "asset")
+          .map((o) => o.asset + (interior ? "" : "-line")),
+      ),
+    ].map(async (key) => {
+      const res = await fetch("/assets/" + key + ".svg");
+      if (!res.ok) throw Error("Could not embed " + key);
+      sources[key] =
+        "data:image/svg+xml;base64," +
+        btoa(String.fromCharCode(...new Uint8Array(await res.arrayBuffer())));
+    }),
+  );
+  const { x, y, w, h } = extent(p),
+    pad = Math.max(w, h) * 0.085,
+    width = w + pad * 2,
+    height = h + pad * 2;
+  const original =
+    p.underlay && !p.hidden.includes("Original")
+      ? `<image width="${p.config.w}" height="${p.config.h}" href="${p.underlay}"/>`
+      : "";
+  const compass = 180 - bearings.indexOf(p.config.facing) * 45;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}" viewBox="${x - pad} ${y - pad} ${width} ${height}"><rect x="${x - pad}" y="${y - pad}" width="${width}" height="${height}" fill="white"/>${original}${objects.map((o) => symbol(o, p.unit, false, sources, interior, !!original)).join("")}<g font-family="Arial" fill="#203651" font-size="${pad * 0.22}"><text x="${x}" y="${y + h + pad * 0.64}">${esc(p.name)} · ${length(p.config.w, p.unit)} × ${length(p.config.h, p.unit)} · Concept plan</text><g transform="translate(${x + w + pad * 0.4} ${y - pad * 0.38}) rotate(${compass})"><text text-anchor="middle" y="${-pad * 0.17}">N</text><path d="M0 ${-pad * 0.12}l${-pad * 0.1} ${pad * 0.31}l${pad * 0.1} ${-pad * 0.05}l${pad * 0.1} ${pad * 0.05}Z"/></g></g></svg>`;
+  return { svg, width, height };
+}
+export async function rasterize(p, interior) {
+  const { svg, width, height } = await vector(p, interior);
+  const img = new Image(),
+    url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas"),
+      ratio = 3200 / Math.max(width, height);
+    canvas.width = Math.ceil(width * ratio);
+    canvas.height = Math.ceil(height * ratio);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

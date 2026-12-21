@@ -16,7 +16,12 @@ files = [
         "README.md",
     )
 ]
-for folder in ("app", "web", "scripts", "tests", "migrations", "examples"):
+if any(
+    line.startswith("GEMINI_API_KEY=") and line.split("=", 1)[1].strip()
+    for line in Path(".env.example").read_text().splitlines()
+):
+    raise ValueError("Clear the sample key before bundling.")
+for folder in ("app", "web", "scripts", "tests", "migrations", "examples", "docs"):
     files.extend(
         f
         for f in Path(folder).rglob("*")

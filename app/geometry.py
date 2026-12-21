@@ -5,6 +5,7 @@ from itertools import combinations
 
 from shapely.geometry import LineString, box
 
+from .compass import entrance_wall
 from .schema import Config, Opening, Plan, Room, Segment
 
 # label, minimum width and depth in mm
@@ -100,6 +101,37 @@ def layout(c):
     body = split("h", (units, 9), ("hall" if not single else None, 1.5))
     root = split("w", (body, 12 * c.flats), (extras, 2.95 if c.parking else 2.3))
     result = []
+    if c.partition:
+
+        def keys(n):
+            if isinstance(n, str):
+                return [n]
+            return [rid for child in n.children for rid in keys(child)]
+
+        ids = keys(root)
+        if set(ids) != set(c.partition) or (set(c.sizes) | set(c.extraWindows)) - set(
+            ids
+        ):
+            raise ValueError("Room list has changed. Rebuild the layout first.")
+        for rid in ids:
+            cell = c.partition[rid]
+            kind = rid.split("_")[-1]
+            name, mw, mh = ROOMS[kind]
+            extra = max(0, c.wall - 150)
+            if cell.w < mw + extra or cell.h < mh + extra:
+                raise ValueError(
+                    f"{name} needs at least {mw + extra} × {mh + extra} mm. Move the wall less."
+                )
+            for axis in ("w", "h"):
+                size = c.sizes.get(rid)
+                if (
+                    size
+                    and getattr(size, "lock" + axis.upper())
+                    and getattr(size, axis) != getattr(cell, axis)
+                ):
+                    raise ValueError(f"Unlock the {name} measurement first.")
+            result.append(Room(id=rid, name=name, kind=kind, **cell.model_dump()))
+        return result
 
     def limits(n, axis):
         if isinstance(n, str):
@@ -223,6 +255,7 @@ def walls_for(c, rooms):
 def openings_for(c, rooms, walls):
     result = []
     byid = {r.id: r for r in rooms}
+    entry, entry_offset = entrance_wall(c, walls, byid)
 
     def add(w, kind, span, offset, into):
         side = (
@@ -247,10 +280,16 @@ def openings_for(c, rooms, walls):
 
     for r in rooms:
         outer = [w for w in walls if not w.b and w.a == r.id]
-        bottom = next((w for w in outer if not w.vertical and w.y == c.h), None)
-        if bottom and (
-            r.kind in ("hall", "parking") or (r.kind == "living" and c.flats == 1)
-        ):
+        bottom = next(
+            (
+                w
+                for w in outer
+                if w.id == entry
+                or (r.kind == "parking" and not w.vertical and w.y == c.h)
+            ),
+            None,
+        )
+        if bottom:
             span = min(
                 2450 if r.kind == "parking" else c.door + 150,
                 bottom.span - c.wall - 180,
@@ -261,7 +300,9 @@ def openings_for(c, rooms, walls):
                 bottom,
                 "passage" if r.kind == "parking" else "entry",
                 span,
-                (bottom.span - span) // 2,
+                entry_offset
+                if bottom.id == entry and entry_offset is not None
+                else (bottom.span - span) // 2,
                 r,
             )
         windows = 0
@@ -359,7 +400,49 @@ def openings_for(c, rooms, walls):
     return result
 
 
+def wall_key(w):
+    side = "x" if w.vertical else "y"
+    outer = "end" if (w.x if w.vertical else w.y) else "start"
+    return f"{side}_{w.a}_{w.b or outer}"
+
+
+def cut_key(p, o):
+    if o.kind == "entry":
+        return "entry"
+    if o.kind == "window":
+        windows = [j.id for j in p.openings if j.kind == "window" and j.a == o.a]
+        return f"window_{o.a}_{windows.index(o.id)}"
+    return o.kind + "_" + "_".join(sorted([o.a, o.b or "outside"]))
+
+
 def generate(c: Config):
     rooms = layout(c)
     walls = walls_for(c, rooms)
-    return Plan(rooms=rooms, walls=walls, openings=openings_for(c, rooms, walls))
+    spans = {wall_key(w): (w.x, w.y, w.span) for w in walls}
+    for key, locked in c.wallLocks.items():
+        if spans.get(key) != locked:
+            raise ValueError(
+                "A connected wall is locked. Unlock it before changing this edge."
+            )
+    p = Plan(rooms=rooms, walls=walls, openings=openings_for(c, rooms, walls))
+    for o in p.openings:
+        cut = c.cuts.get(cut_key(p, o))
+        if not cut:
+            continue
+        w = next(w for w in walls if w.id == o.wall)
+        margin = c.wall // 2 + 40
+        if cut.offset < margin or cut.offset + cut.span > w.span - margin:
+            raise ValueError(
+                f"That {o.kind} would reach a wall junction. Reduce its width or offset."
+            )
+        if (
+            o.kind in ("door", "entry")
+            and cut.span
+            > min((r.w if w.vertical else r.h) for r in rooms if r.id in (o.a, o.b))
+            - c.wall
+        ):
+            raise ValueError("This doorway is too wide to swing into the room.")
+        o.x = w.x + (0 if w.vertical else cut.offset)
+        o.y = w.y + (cut.offset if w.vertical else 0)
+        o.span = cut.span
+    return p

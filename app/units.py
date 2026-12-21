@@ -8,6 +8,6 @@ def mm(value, unit="ft"):
         raise ValueError("Unsupported unit.")
     return int(
         (Decimal(str(value)) * Decimal(FACTORS[unit])).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
+            Decimal(1), rounding=ROUND_HALF_UP
         )
     )

@@ -27,6 +27,7 @@ export const view = {
   wallSnap: true,
   interior: false,
   selected: null,
+  arch: null,
 };
 export const stage = new Konva.Stage({ container: "stage" });
 Konva.showWarnings = false; // Eight purpose-specific layers, also used for clean export.
@@ -78,7 +79,7 @@ export function position() {
     while (step < 11) step *= 2;
     add(0, "Shape", {
       sceneFunc(ctx) {
-        ctx.fillStyle = "#ced4e1";
+        ctx.fillStyle = view.dark ? "#3b455e" : "#ced4e1";
         for (let i = x % step; i < w; i += step)
           for (let j = y % step; j < h; j += step)
             ctx.fillRect(Math.round(i), Math.round(j), 1.45, 1.45);
@@ -86,6 +87,7 @@ export function position() {
     });
   }
   stage.batchDraw();
+  view.onPosition?.();
 }
 export function setView(c, render) {
   config = c;
@@ -95,7 +97,7 @@ export function setView(c, render) {
 export function mode(active) {
   view.interior = active;
   layers[4].visible(active);
-  layers[6].visible(active);
+  layers[6].visible(true);
   layers[7].visible(active);
   for (const layer of layers)
     for (const group of layer.find(".blueprint")) group.visible(!active);
@@ -114,6 +116,7 @@ export function toolbar() {
     $(id).onclick = () => {
       view[flag] = flag === "pan" ? id === "pan" : !view[flag];
       if (id === "measure") layers[5].visible(view.dimensions);
+      if (id === "measure") view.onLayers?.();
       toolbar();
       position();
     };

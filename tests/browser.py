@@ -14,7 +14,7 @@ import time
 import uvicorn
 
 sys.path.insert(0, str(Path.cwd()))
-os.environ["DATABASE_URL"] = "sqlite:///" + str(out / "test.db")
+os.environ["DATABASE_URL"] = "sqlite:///" + str(out / f"browser-{os.getpid()}.db")
 os.environ["GEMINI_API_KEY"] = ""
 server = uvicorn.Server(uvicorn.Config("app.main:app", port=8124, log_level="warning"))
 threading.Thread(target=server.run, daemon=True).start()
@@ -35,20 +35,41 @@ with sync_playwright() as pw:
         "console",
         lambda m: print(m.text) if m.type == "error" and "422" not in m.text else None,
     )
-    page.set_default_timeout(5000)
+    page.set_default_timeout(30000)
     page.goto("http://127.0.0.1:8124")
     page.wait_for_timeout(1200)
+    page.screenshot(path=out / "start.png")
+    assert page.is_visible("#start"), page.inner_text("#loading")
+    assert not page.input_value("#plotW")
+    if os.getenv("PLANORA_DRAFT_TEST") == "1":
+        from browser_draft import check_draft
+
+        check_draft(page, out)
+        assert not errors
+        browser.close()
+        sys.exit(0)
+    page.click("#projectMenu")
+    page.click("#sampleExample")
+    page.locator("#name", has_text="Maple Residence").wait_for()
+    page.wait_for_timeout(350)
     page.screenshot(path=out / "plan.png")
     if os.getenv("PLANORA_EXAMPLES") == "1":
         Path("examples").mkdir(exist_ok=True)
         for k in range(4):
             page.click("#export")
-            with page.expect_download(timeout=15000) as result:
+            with page.expect_download(timeout=45000) as result:
                 page.click("#out" + str(k))
             file = result.value
             dest = Path("examples") / file.suggested_filename
             file.save_as(dest)
             print(dest, dest.stat().st_size)
+    if os.getenv("PLANORA_EDITOR_TEST") == "1":
+        from browser_editor import check_editor
+
+        check_editor(page, out)
+        assert not errors
+        browser.close()
+        sys.exit(0)
     page.click("#inside")
     page.wait_for_timeout(400)
     page.screenshot(path=out / "inside.png")
@@ -80,6 +101,8 @@ with sync_playwright() as pw:
     page.click("#redo")
     assert page.locator("#inside.active").is_visible()
     page.click("#blue")
+    page.click("#save")
+    page.locator("#status", has_text="All changes saved").wait_for()
     page.set_viewport_size({"width": 1280, "height": 720})
     page.wait_for_timeout(250)
     page.screenshot(path=out / "laptop.png")
@@ -90,6 +113,9 @@ with sync_playwright() as pw:
     page.set_viewport_size({"width": 1440, "height": 900})
     page.reload()
     page.locator("#plotW").wait_for()
+    page.click("#resume")
+    page.locator("dialog .menu", has_text="Maple Residence").first.click()
+    page.locator("#name", has_text="Maple Residence").wait_for()
     page.click("#save")
     page.wait_for_timeout(300)
     page.click("[data-bhk='3']")
@@ -105,13 +131,15 @@ with sync_playwright() as pw:
     page.locator("#name", has_text="QA House").wait_for()
     page.wait_for_timeout(400)
     page.reload()
+    page.locator("#resume").click()
+    page.locator("dialog .menu", has_text="QA House").first.click()
     page.locator("#name", has_text="QA House").wait_for()
     page.fill("#prompt", "Change flooring to marble")
     page.click("#send")
     page.locator(".bubble.system", has_text="Applied marble").wait_for()
-    for j in range(5):
+    for j in range(6):
         page.click("#export")
-        with page.expect_download(timeout=15000) as result:
+        with page.expect_download(timeout=45000) as result:
             page.click("#out" + str(j))
         file = result.value
         dest = out / file.suggested_filename

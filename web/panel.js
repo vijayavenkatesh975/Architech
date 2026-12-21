@@ -64,12 +64,19 @@ export const units = {
   m: "Metres (m)",
   cm: "Centimetres (cm)",
 };
-const directions = {
-  North: "North",
-  East: "East",
-  South: "South",
-  West: "West",
-};
+export { number, option, row, check };
+const directions = Object.fromEntries(
+  [
+    "North",
+    "Northeast",
+    "East",
+    "Southeast",
+    "South",
+    "Southwest",
+    "West",
+    "Northwest",
+  ].map((d) => [d, d]),
+);
 const mats = {
   marble: "Marble",
   oak: "Light oak",
@@ -78,20 +85,35 @@ const mats = {
   granite: "Granite",
 };
 const expanded = new Set(["plot", "building"]);
-let pending,
+let placement = "",
+  pending,
   chosenRoom,
   cat = "",
   query = "";
 export function focusRoom(id) {
   chosenRoom = id;
+  placement = id;
   expanded.add("rooms");
 }
 export function settingsPanel(p, a) {
   if (pending?.project !== p)
-    pending = { project: p, config: structuredClone(p.config) };
+    pending = {
+      project: p,
+      config: p.free
+        ? {
+            ...structuredClone(p.config),
+            bhk: null,
+            plotW: 0,
+            plotH: 0,
+            w: 0,
+            h: 0,
+          }
+        : structuredClone(p.config),
+    };
   let c = pending.config,
     u = p.unit;
-  const r = p.plan.rooms.find((r) => r.id === chosenRoom) || p.plan.rooms[0];
+  const r = p.plan.rooms.find((r) => r.id === chosenRoom) ||
+    p.plan.rooms[0] || { id: "", w: 0, h: 0 };
   chosenRoom = r.id;
   const s = c.sizes[r.id] || {};
   const val = (id, unit = u) =>
@@ -118,6 +140,7 @@ export function settingsPanel(p, a) {
   const lock = (key, txt) => check(key, txt, s[key]);
   const target = $("inputs"),
     scroll = target.scrollTop;
+  if (!rooms[placement]) placement = "";
   const title = view.interior ? "Interiors" : "Plan settings";
   $("leftTitle").innerHTML =
     icon(view.interior ? "armchair" : "sliders-horizontal") + title;
@@ -147,10 +170,14 @@ export function settingsPanel(p, a) {
           2: "G + 1",
           3: "G + 2",
         }),
-        option("flats", "Flats / floor", c.flats, {
-          1: "1 flat",
-          2: "2 flats",
-        }),
+        '<div id="flatField" ' +
+          (c.building === "House" ? "hidden" : "") +
+          ">" +
+          option("flats", "Flats / floor", c.flats, {
+            1: "1 flat",
+            2: "2 flats",
+          }) +
+          "</div>",
       );
     const options = {
       attached: "En suite",
@@ -173,7 +200,11 @@ export function settingsPanel(p, a) {
         "Plot dimensions",
         row(dim("plotW", "Width"), dim("plotH", "Length")) +
           option("facing", "Building facing", c.facing, directions) +
-          option("road", "Road facing", c.road, directions),
+          option("road", "Road facing", c.road, directions) +
+          option("entrance", "Entrance sector", c.entrance || "", {
+            "": "Follow house front",
+            ...directions,
+          }),
       ) +
       section("building", "building-2", "Building details", building) +
       section(
@@ -185,6 +216,9 @@ export function settingsPanel(p, a) {
             .map((k) => check(k, options[k], c[k]))
             .join("") +
           "</div>" +
+          '<div class="fields" ' +
+          (p.free ? "hidden" : "") +
+          ">" +
           option("room", "Room measurements", r.id, rooms) +
           row(
             number("rw", "Width", s.w || r.w, u, s.lockW),
@@ -197,7 +231,8 @@ export function settingsPanel(p, a) {
             "rotate-ccw",
             "Reset measurements",
             "outlineBtn text-xs",
-          ),
+          ) +
+          "</div>",
       ) +
       section(
         "size",
@@ -221,14 +256,8 @@ export function settingsPanel(p, a) {
         "vastu",
         "compass",
         "Vastu preferences",
-        option("vastu", "Traditional preferences", c.vastu, {
-          off: "Off",
-          check: "Score only",
-          optimize: "Optimize layout",
-          strict: "Require all",
-        }) +
-          button("report", "list-checks", "View analysis", "outlineBtn") +
-          '<p class="hint">A cultural design preference only.</p>',
+        button("report", "compass", "Open compass", "outlineBtn") +
+          '<p class="hint">Choose a room to set a personal direction preference. No automatic rules.</p>',
       ) +
       "</fieldset>";
     $("bottom").innerHTML = p.locked
@@ -242,7 +271,28 @@ export function settingsPanel(p, a) {
           else expanded.delete(k);
         }),
     );
-    const apply = () => a.generate(c);
+    if (p.free) {
+      for (const id of ["plotW", "plotH", "w", "h"])
+        if (!c[id]) {
+          $(id).value = "";
+          $(id).placeholder = id.toLowerCase().endsWith("w")
+            ? "Width"
+            : "Length";
+          $(id).min = 0.001;
+          $(id).required = true;
+        }
+    }
+    const apply = () => {
+      if (p.free) {
+        for (const id of ["plotW", "plotH"])
+          if (!$(id).reportValidity()) return;
+        if (!c.bhk) {
+          $("section-building").open = true;
+          return a.toast("Choose 1, 2 or 3 BHK first.", true);
+        }
+      }
+      a.generate(c);
+    };
     if (p.locked) $("unlock").onclick = a.lock;
     else $("generate").onclick = apply;
     $("report").onclick = a.vastu;
@@ -266,11 +316,26 @@ export function settingsPanel(p, a) {
         }
       };
     }
-    for (const id of ["floors", "flats", "facing", "road", "building", "vastu"])
+    for (const id of [
+      "floors",
+      "flats",
+      "facing",
+      "road",
+      "building",
+      "entrance",
+    ])
       $(id).onchange = () => {
         c[id] = ["floors", "flats"].includes(id)
           ? Number($(id).value)
           : $(id).value;
+        if (id === "entrance") c.entrance = c.entrance || null;
+        if (id === "building") {
+          $("flatField").hidden = c.building === "House";
+          if (c.building === "House") {
+            c.flats = 1;
+            $("flats").value = "1";
+          }
+        }
         if (id === "flats" && c.flats === 2) {
           c.building = "Apartment";
           $("building").value = c.building;
@@ -312,6 +377,7 @@ export function settingsPanel(p, a) {
       if (Object.values(c.sizes).some((v) => v.lockW || v.lockH))
         return a.toast("Unlock room measurements first.");
       c.sizes = {};
+      c.partition = {};
       c.extraWindows = [];
       apply();
     };
@@ -359,19 +425,41 @@ export function settingsPanel(p, a) {
         ) +
         "</div>";
     }
+    const tray = p.unplaced?.length
+      ? '<h2>Unplaced</h2><p class="hint">Choose a room, then restore.</p>' +
+        p.unplaced
+          .map((i) =>
+            button(
+              "restore-" + i.id,
+              "plus",
+              assets[i.asset].name,
+              "outlineBtn",
+            ),
+          )
+          .join("")
+      : "";
     target.innerHTML =
       '<div class="p-4">' +
       editor +
+      tray +
       '<div class="fields">' +
-      option("room", "Placement room", r.id, { "": "Auto", ...rooms }) +
+      option("room", "Add furniture to", placement, {
+        "": "Auto · suitable room",
+        ...rooms,
+      }) +
       row(
-        option("finish", "Flooring", p.finishes[r.id] || "marble", mats),
+        option(
+          "finish",
+          placement ? "Flooring" : "All floors in view",
+          placement ? p.finishes[placement] || "marble" : "",
+          { "": "Choose finish", ...mats },
+        ),
         '<label>Wall colour<input type="color" id="paint" value="' +
           p.wallColor +
           '"></label>',
       ) +
       check("wallSnap", "Snap furniture to walls", view.wallSnap) +
-      '</div><h2 class="mb-3">Furniture library</h2><input type="search" id="search" placeholder="Search furniture…" value="' +
+      '</div><h2 class="mb-3">Furniture library</h2><p class="copy mb-3">Drag onto the plan or click a piece to place it. Select any piece to edit it.</p><input type="search" id="search" placeholder="Search furniture…" value="' +
       esc(query) +
       '">' +
       option(
@@ -391,13 +479,17 @@ export function settingsPanel(p, a) {
       p.items.length ? "Regenerate interiors" : "Generate interiors",
       "primary",
     );
+    for (const i of p.unplaced || [])
+      $("restore-" + i.id).onclick = () => a.restore(i.id, placement);
     $("build").onclick = a.furnish;
     $("wallSnap").onchange = () => (view.wallSnap = $("wallSnap").checked);
     $("room").onchange = () => {
-      chosenRoom = $("room").value;
-      if (chosenRoom) $("finish").value = p.finishes[chosenRoom] || "marble";
+      placement = $("room").value;
+      if (placement) chosenRoom = placement;
+      settingsPanel(p, a);
     };
-    $("finish").onchange = () => a.finish($("room").value, $("finish").value);
+    $("finish").onchange = () =>
+      $("finish").value && a.finish($("room").value, $("finish").value);
     $("paint").onchange = () => a.paint($("paint").value);
     const library = () => {
       cat = $("category").value;
@@ -411,11 +503,11 @@ export function settingsPanel(p, a) {
           )
           .map(
             ([k, v]) =>
-              '<button class="tile flex-col whitespace-normal text-xs p-2" data-add="' +
+              '<button type="button" draggable="true" class="tile flex-col whitespace-normal text-xs p-2" data-add="' +
               k +
               '" title="Add ' +
               v.name +
-              '"><img alt="" class="h-14 w-full object-contain" src="/assets/' +
+              '"><img draggable="false" alt="" class="h-14 w-full object-contain" src="/assets/' +
               k +
               '.svg">' +
               v.name +
@@ -424,9 +516,13 @@ export function settingsPanel(p, a) {
           .join("") || "No matches";
       $("library")
         .querySelectorAll("button")
-        .forEach(
-          (b) => (b.onclick = () => a.add(b.dataset.add, $("room").value)),
-        );
+        .forEach((b) => {
+          b.onclick = () => a.add(b.dataset.add, placement);
+          b.ondragstart = (e) => {
+            e.dataTransfer.setData("application/planora", b.dataset.add);
+            e.dataTransfer.effectAllowed = "copy";
+          };
+        });
     };
     $("search").oninput = $("category").onchange = library;
     library();

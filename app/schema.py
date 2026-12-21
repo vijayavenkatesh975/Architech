@@ -13,7 +13,9 @@ class Model(BaseModel):
 
 Length = Annotated[int, Field(gt=0, le=100000)]
 Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,70}$")]
-Direction = Literal["North", "East", "South", "West"]
+Direction = Literal[
+    "North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"
+]
 Material = Literal["oak", "marble", "tile", "granite", "walnut"]
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 
@@ -23,6 +25,19 @@ class Size(Model):
     h: Length | None = None
     lockW: bool = False
     lockH: bool = False
+
+
+class Cell(Model):
+    x: int = Field(ge=0, le=100000)
+    y: int = Field(ge=0, le=100000)
+    w: Length
+    h: Length
+
+
+class Cut(Model):
+    offset: int = Field(ge=0, le=100000)
+    span: int = Field(ge=450, le=100000)
+    locked: bool = False
 
 
 class Config(Model):
@@ -49,7 +64,15 @@ class Config(Model):
     parking: bool = False
     mirror: bool = False
     reverse: bool = False
-    vastu: Literal["off", "check", "optimize", "strict"] = "check"
+    wallLocks: dict[Key, tuple[int, int, int]] = Field(
+        default_factory=dict, max_length=300
+    )
+    entrance: Direction | None = None
+    preferences: dict[Key, Direction] = Field(default_factory=dict, max_length=80)
+    partition: dict[Key, Cell] = Field(default_factory=dict, max_length=80)
+    cuts: dict[Key, Cut] = Field(default_factory=dict, max_length=180)
+    # Accept legacy exports, but never auto-assign or enforce Vastu rules.
+    vastu: Literal["off", "check", "optimize", "strict"] = "off"
     sizes: dict[Key, Size] = Field(default_factory=dict, max_length=80)
     extraWindows: list[Key] = Field(default_factory=list, max_length=40)
 
@@ -105,19 +128,76 @@ class Message(Model):
     text: str = Field(min_length=1, max_length=6000)
 
 
+class Element(Model):
+    """Independent drawing objects. Coordinates refer to the centre in mm."""
+
+    id: Key
+    kind: Literal[
+        "room",
+        "wall",
+        "partition",
+        "door",
+        "entry",
+        "passage",
+        "window",
+        "balcony",
+        "stairs",
+        "lift",
+        "asset",
+        "parking",
+        "driveway",
+        "path",
+        "car",
+        "bike",
+        "scooter",
+        "dimension",
+        "label",
+    ]
+    label: str = Field("", max_length=80)
+    role: Key = "living"
+    asset: Key | None = None
+    x: int = Field(ge=-150000, le=150000)
+    y: int = Field(ge=-150000, le=150000)
+    w: Length
+    h: Length
+    rotation: float = Field(0, ge=0, le=360)
+    flipX: bool = False
+    flipY: bool = False
+    color: Color | None = None
+    detected: bool = False
+    printed: bool = False
+    fixed: bool = False
+
+
 class Interior(Model):
+    drawing: list[Element] = Field(default_factory=list, max_length=900)
+    unplaced: list[Item] = Field(default_factory=list, max_length=220)
     items: list[Item] = Field(default_factory=list, max_length=220)
     finishes: dict[Key, Material] = Field(default_factory=dict, max_length=80)
     wallColor: Color = "#373331"
 
     @model_validator(mode="after")
     def unique(self):
-        if len({i.id for i in self.items}) != len(self.items):
+        if len({e.id for e in self.drawing}) != len(self.drawing):
+            raise ValueError("Repeated drawing ID.")
+        if len({i.id for i in self.items + self.unplaced}) != len(self.items) + len(
+            self.unplaced
+        ):
             raise ValueError("Repeated furniture ID.")
         return self
 
 
 class Project(Interior):
+    free: bool = False
+    underlay: str | None = Field(
+        None, max_length=6000000, pattern=r"^data:image/png;base64,[A-Za-z0-9+/]+=*$"
+    )
+    calibrated: bool = False
+    hidden: list[
+        Literal[
+            "Original", "Spaces", "Structure", "Interiors", "Vehicles", "Annotations"
+        ]
+    ] = Field(default_factory=list, max_length=6)
     version: Literal[1] = 1
     name: str = Field(default="Maple Residence", min_length=1, max_length=80)
     unit: Literal["ft", "in", "m", "cm"] = "ft"

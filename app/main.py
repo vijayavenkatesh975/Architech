@@ -1,17 +1,20 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 from sqlalchemy.orm.exc import StaleDataError
 
 from . import assistant, db
-from .floors import check_interiors, rebuild, switch_floor
+from .editing import Change, apply_edit, reconfigure
+from .floors import check_interiors, switch_floor
 from .interiors import CATALOG, furnish, place, validate_items
+from .layout import arrange, parking
+from .plan_import import blank, parse
 from .schema import Config, Model, Project
-from .validation import canonical, check_locks
+from .validation import canonical
 from .vastu import report, solve
 
 
@@ -22,6 +25,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Planora AI", lifespan=lifespan)
+workspace = Depends(db.workspace)
 
 
 @app.exception_handler(ValueError)
@@ -39,6 +43,7 @@ def status():
     return {
         "gemini": bool(os.getenv("GEMINI_API_KEY")),
         "storage": db.engine.dialect.name,
+        "temporary": bool(os.getenv("RENDER")) and db.engine.dialect.name == "sqlite",
     }
 
 
@@ -48,7 +53,7 @@ def schema():
 
 
 @app.get("/api/projects")
-def projects(ws=Depends(db.workspace)):
+def projects(ws=workspace):
     session, user = ws
     return [
         d.info()
@@ -61,13 +66,13 @@ def projects(ws=Depends(db.workspace)):
 
 
 @app.get("/api/projects/{key}")
-def read(key: str, ws=Depends(db.workspace)):
+def read(key: str, ws=workspace):
     d = db.owned(*ws, key)
     return {**d.info(), "project": d.data}
 
 
 @app.delete("/api/projects/{key}")
-def remove(key: str, ws=Depends(db.workspace)):
+def remove(key: str, ws=workspace):
     session, _ = ws
     d = db.owned(*ws, key)
     session.execute(delete(db.Snapshot).where(db.Snapshot.project == key))
@@ -77,9 +82,40 @@ def remove(key: str, ws=Depends(db.workspace)):
 
 
 def checked(p, notes=None):
+    if len(p.drawing) > 900:
+        raise ValueError("This sheet is full. Remove some shapes before adding more.")
     canonical(p)
     check_interiors(p)
-    return {"project": p, "vastu": report(p.config, p.plan), "notes": notes or []}
+    return {
+        "project": p,
+        "vastu": report(p.config, p.plan, p.drawing),
+        "notes": notes or [],
+    }
+
+
+@app.get("/api/blank")
+def empty():
+    return checked(blank())
+
+
+@app.post("/api/import")
+def upload(file: UploadFile):
+    data = file.file.read(8_000_001)
+    if len(data) > 8_000_000:
+        raise ValueError("Maximum upload size is 8 MB.")
+    return checked(parse(file.filename or "", data))
+
+
+@app.post("/api/arrange")
+def arrange_drawing(p: Project, room: str = ""):
+    checked(p)
+    return checked(p, arrange(p, room))
+
+
+@app.post("/api/parking/{key}")
+def arrange_parking(key: str, p: Project, vehicle: str = "car"):
+    checked(p)
+    return checked(p, parking(p, key, vehicle))
 
 
 @app.get("/api/catalog")
@@ -94,6 +130,28 @@ def example():
     return checked(obj, furnish(obj))
 
 
+@app.get("/api/house")
+def house():
+    from .units import mm
+
+    c = Config(
+        building="House",
+        flats=1,
+        bhk=2,
+        plotW=mm(50),
+        plotH=mm(40),
+        setback=mm(5),
+        w=mm(40),
+        h=mm(30),
+        attached=True,
+        facing="East",
+        road="East",
+        entrance="East",
+    )
+    c, plan, _ = solve(c)
+    return checked(Project(name="East Garden · 2BHK house", config=c, plan=plan))
+
+
 class Generation(Model):
     project: Project
     config: Config
@@ -102,9 +160,53 @@ class Generation(Model):
 @app.post("/api/generate")
 def generate(req: Generation):
     p = req.project
-    check_locks(p, req.config)
-    c, plan, _ = solve(req.config)
-    return checked(p, rebuild(p, c, plan))
+    checked(p)
+    if p.free and (p.underlay or p.drawing):
+        raise ValueError(
+            "Start a new project to generate a template. Your drawing is preserved."
+        )
+    p.free = False
+    return checked(p, reconfigure(p, req.config))
+
+
+@app.post("/api/edit")
+def edit(req: Change, preview: bool = False):
+    p = req.project
+    if p.free:
+        raise ValueError("Use drawing properties to edit independent shapes.")
+    if not preview:
+        checked(p)
+    notes = apply_edit(p, req.edit, preview)
+    if preview:
+        return {
+            "plan": p.plan,
+            "config": p.config,
+            "items": p.items,
+            "vastu": report(p.config, p.plan),
+        }
+    return checked(p, notes)
+
+
+@app.post("/api/restore/{key}")
+def restore(key: str, p: Project, room: str = ""):
+    from .floors import restore_item
+    from .interiors import Space
+
+    checked(p)
+    item = next((i for i in p.unplaced if i.id == key), None)
+    if not item:
+        raise ValueError("Select an unplaced item.")
+    for r in sorted(
+        p.plan.rooms, key=lambda r: r.kind not in CATALOG[item.asset]["rooms"]
+    ):
+        if room and r.id != room:
+            continue
+        obj = restore_item(Space(p, r), item.model_copy(update={"room": r.id}))
+        if obj:
+            p.unplaced.remove(item)
+            p.items.append(obj)
+            return checked(p)
+    raise ValueError("Choose another room or clear more space.")
 
 
 @app.post("/api/floor/{index}")
@@ -125,16 +227,27 @@ def interiors(p: Project):
 
 
 @app.post("/api/add/{key}")
-def add(key: str, p: Project, room: str = ""):
+def add(
+    key: str, p: Project, room: str = "", x: int | None = None, y: int | None = None
+):
     canonical(p)
     validate_items(p)
     if key not in CATALOG:
         raise ValueError("Unknown asset.")
+    if x is not None or y is not None:
+        if x is None or y is None:
+            raise ValueError("Drop an item inside a room.")
+        from .interiors import drop
+
+        drop(p, key, x, y, room)
+        return checked(p)
     rooms = sorted(
         p.plan.rooms, key=lambda r: (r.id != room, r.kind not in CATALOG[key]["rooms"])
     )
     for r in rooms:
-        if room and room != r.id:
+        if (room and room != r.id) or (
+            not room and r.kind not in CATALOG[key]["rooms"]
+        ):
             continue
         if place(p, r, key):
             return checked(p)
@@ -161,13 +274,13 @@ def duplicate(key: str, p: Project):
 
 
 @app.post("/api/projects")
-def create(p: Project, ws=Depends(db.workspace)):
+def create(p: Project, ws=workspace):
     checked(p)
     return db.save(*ws, p.model_dump())
 
 
 @app.put("/api/projects/{key}")
-def update(key: str, revision: int, p: Project, ws=Depends(db.workspace)):
+def update(key: str, revision: int, p: Project, ws=workspace):
     checked(p)
     return db.save(*ws, p.model_dump(), key, revision)
 
@@ -175,11 +288,30 @@ def update(key: str, revision: int, p: Project, ws=Depends(db.workspace)):
 @app.post("/api/chat")
 def chat(req: assistant.Request):
     checked(req.project)
+    if req.project.free:
+        raise ValueError(
+            "Generate a connected plan to use chat edits. Use Draw tools for independent objects."
+        )
     action = (
         assistant.gemini(req) if os.getenv("GEMINI_API_KEY") else assistant.local(req)
     )
     reply, notes = assistant.execute(req.project, action)
-    return {**checked(req.project, notes), "action": action.action, "reply": reply}
+    selection = None
+    if action.action in ("wall", "opening"):
+        selection = {"kind": action.action, "id": action.object_id}
+    elif action.room and action.action in (
+        "resize",
+        "move_room",
+        "exchange",
+        "add_window",
+    ):
+        selection = {"kind": "room", "id": action.room}
+    return {
+        **checked(req.project, notes),
+        "action": action.action,
+        "reply": reply,
+        "selection": selection,
+    }
 
 
 app.mount("/", StaticFiles(directory="web", html=True), name="studio")

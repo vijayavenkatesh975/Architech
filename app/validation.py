@@ -47,6 +47,17 @@ def validate_plan(c: Config, p: Plan):
 
 
 def canonical(p):
+    from .interiors import CATALOG
+
+    for floor in [p, *p.otherFloors.values()]:
+        if any(i.kind == "asset" and i.asset not in CATALOG for i in floor.drawing):
+            raise ValueError("Unknown drawing asset.")
+    if p.free:
+        if p.plan.rooms or p.plan.openings or p.plan.walls or p.finishes or p.items:
+            raise ValueError("Free drawings require an empty template.")
+        return
+    if p.underlay:
+        raise ValueError("Imported plans use drawing mode.")
     if p.plan != generate(p.config):
         raise ValueError(
             "Architecture does not match its configuration. Regenerate the plan."
@@ -61,10 +72,10 @@ def check_locks(previous, proposed):
         raise ValueError("Architecture is locked. Unlock it before changing the plan.")
     for key, sz in previous.config.sizes.items():
         for axis in ("w", "h"):
-            if getattr(sz, "lock" + axis.upper()):
-                if key not in proposed.sizes or getattr(sz, axis) != getattr(
-                    proposed.sizes[key], axis
-                ):
-                    raise ValueError(
-                        f"Unlock the {key} measurement before resizing or removing it."
-                    )
+            if getattr(sz, "lock" + axis.upper()) and (
+                key not in proposed.sizes
+                or getattr(sz, axis) != getattr(proposed.sizes[key], axis)
+            ):
+                raise ValueError(
+                    f"Unlock the {key} measurement before resizing or removing it."
+                )

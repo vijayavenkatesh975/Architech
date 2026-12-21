@@ -1,7 +1,8 @@
 """Anonymous, browser-scoped workspaces. PostgreSQL JSONB or local SQLite JSON."""
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import ClassVar
 from uuid import uuid4
 
 from dotenv import load_dotenv
@@ -33,7 +34,7 @@ def uid():
 
 
 def now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class User(Base):
@@ -49,15 +50,15 @@ class Design(Base):
     data = Column(document, nullable=False)
     revision = Column(Integer, nullable=False, default=1)
     updated = Column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
-    __mapper_args__ = {"version_id_col": revision}
+    __mapper_args__: ClassVar = {"version_id_col": revision}
 
     def info(self):
-        return dict(
-            id=self.id,
-            name=self.data["name"],
-            revision=self.revision,
-            updated=self.updated,
-        )
+        return {
+            "id": self.id,
+            "name": self.data["name"],
+            "revision": self.revision,
+            "updated": self.updated,
+        }
 
 
 class Snapshot(Base):

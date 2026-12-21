@@ -127,7 +127,7 @@ def candidates(space, i, preferred=None, at=None):
     if at:
         i.x, i.y, i.rotation = at
         yield i
-    for a in (preferred if preferred != None else 0, 90, 180, 270, 0):
+    for a in (preferred if preferred is not None else 0, 90, 180, 270, 0):
         i.rotation = a
         w, h = (i.h, i.w) if a % 180 else (i.w, i.h)
         x1, x2 = round(left + w / 2) + 24, round(right - w / 2) - 24
@@ -149,11 +149,49 @@ def candidates(space, i, preferred=None, at=None):
             i.y = y1 if a == 0 else y2 if a == 180 else round(y1 + (y2 - y1) * fraction)
             yield i
     i.rotation = 0
-    for u in (0.5, 0.2, 0.8):
-        for v in (0.5, 0.2, 0.8):
+    for u in (0.5, 0.2, 0.8, 0.35, 0.65):
+        for v in (0.5, 0.2, 0.8, 0.35, 0.65):
             i.x = round(left + (right - left) * u)
             i.y = round(top + (bottom - top) * v)
             yield i
+
+
+def drop(p, key, x, y, room=""):
+    r = next(
+        (r for r in p.plan.rooms if r.x < x < r.x + r.w and r.y < y < r.y + r.h), None
+    )
+    if not r or room and room != r.id:
+        raise ValueError("Drop the item inside a room.")
+    data = CATALOG[key]
+    i = Item(id=uuid4().hex, asset=key, room=r.id, x=x, y=y, w=data["w"], h=data["h"])
+    space = Space(p, r)
+    issue = space.error(i)
+    if issue:
+        # Keep the pointer inside the footprint when snapping a drop near a wall.
+        for dx, dy in nearby(400):
+            i.x, i.y = x + dx, y + dy
+            if not space.error(i):
+                break
+        else:
+            raise ValueError(
+                f"{data['name']} {issue}. Try a clearer spot or click the item for automatic placement."
+            )
+    p.items.append(i)
+
+
+def nearby(limit):
+    for step in range(100, limit + 1, 100):
+        for dx, dy in (
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (-1, 1),
+            (1, -1),
+            (-1, -1),
+        ):
+            yield dx * step, dy * step
 
 
 def place(p, r, key, preferred=None, at=None):

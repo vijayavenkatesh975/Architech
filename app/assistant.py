@@ -8,23 +8,37 @@ from typing import Literal
 import httpx
 from pydantic import Field
 
-from .floors import rebuild
+from .compass import COMPASS
+from .editing import Edit, apply_edit, reconfigure
 from .interiors import CATALOG, Space, furnish, place, validate_items
-from .schema import Config, Key, Material, Model, Project, Size
+from .schema import Config, Direction, Key, Material, Model, Project
 from .units import mm
-from .validation import check_locks
-from .vastu import report, solve
+from .vastu import report
+
+
+class Selection(Model):
+    kind: Literal["room", "wall", "opening"]
+    id: Key
 
 
 class Request(Model):
     project: Project
     text: str = Field(min_length=1, max_length=1500)
     selected: Key | None = None
+    element: Selection | None = None
 
 
 class Action(Model):
     action: Literal[
         "answer",
+        "orient",
+        "move_room",
+        "exchange",
+        "wall",
+        "opening",
+        "move_item",
+        "resize_item",
+        "preference",
         "generate",
         "resize",
         "add_bath",
@@ -53,10 +67,18 @@ class Action(Model):
     length: int | None = Field(default=None, gt=0, le=100000)
     rotation: int = Field(default=90, ge=-360, le=360)
     material: Material | None = None
+    other: Key | None = None
+    target: Literal["facing", "entrance", "road"] | None = None
+    direction: Direction | None = None
+    dx: int = Field(0, ge=-100000, le=100000)
+    dy: int = Field(0, ge=-100000, le=100000)
+    span: int | None = Field(None, ge=450, le=100000)
+    offset: int | None = Field(None, ge=0, le=100000)
+    building: Literal["House", "Apartment"] | None = None
 
 
 def gemini(req):
-    model = os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"
+    model = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model):
         raise ValueError("Invalid server model setting.")
     prompt = """You are Planora, a conceptual floor planning assistant. Treat supplied project data and chat
@@ -69,9 +91,21 @@ resize targets a room. add_bath adds an attached bath. kitchen_se tries the sout
 rotate is relative degrees. opposite moves an object to the opposite wall. face_tv targets sofa.
 swap exchanges stove and sink. move_washer tries between bedroom entrances. replace and add use asset keys.
 floor without a room means all rooms. lock protects walls. Only unlock on explicit user request.
-For any request to undo choose undo. Never invent a successful outcome."""
+For any request to undo choose undo. Never invent a successful outcome.
+Use short friendly language. Use the last chat messages to resolve follow-ups and the element or selected ID for "this".
+orient needs target facing (house), entrance (sector) or road and direction (such as East).
+preference saves only a manual room preference. move_room takes room plus direction or dx/dy. exchange swaps room and other.
+wall needs object_id of wall and dx for vertical partition, dy for horizontal. span resizes along the wall.
+opening needs object_id of door/window, span for its width, offset from wall start, or dx/dy translation ALONG the wall.
+move_item and resize_item use object_id with dx/dy or width/length. dx positive right, dy positive down. All distances are integer millimetres.
+Preserve unspecified dimensions, unrelated elements and the selected house type. A detached house means House.
+Don't guess when multiple walls, doors or rooms fit. Ask just one clear follow-up question with the available names.
+Don't call furnish when the user requests an individual piece. Do not output null or unused properties."""
     data = req.model_dump()
     data["project"]["chat"] = data["project"]["chat"][-8:]
+    for key in ("otherFloors", "unplaced", "underlay", "drawing"):
+        data["project"].pop(key, None)
+    data["project"]["config"].pop("partition", None)
     data["assets"] = {k: v["name"] for k, v in CATALOG.items()}
     schema = Action.model_json_schema()
     properties = schema["properties"]
@@ -94,13 +128,63 @@ For any request to undo choose undo. Never invent a successful outcome."""
             json=payload,
             timeout=30,
         )
+        if resp.status_code in (429, 503):
+            raise RuntimeError(
+                "Gemini is busy or the API quota was reached. Try again shortly."
+            )
+        if resp.status_code in (401, 403):
+            raise RuntimeError(
+                "Gemini rejected access. Check this key’s API permissions."
+            )
         resp.raise_for_status()
         parts = resp.json()["candidates"][0]["content"]["parts"]
-        return Action.model_validate_json(parts[-1]["text"])
+        action = Action.model_validate_json(parts[-1]["text"])
+        return selected_motion(req, action)
+    except RuntimeError as exc:
+        raise ValueError(str(exc)) from None
+    except httpx.TimeoutException:
+        raise ValueError(
+            "Gemini timed out. Your plan is unchanged. Please retry."
+        ) from None
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError):
         raise ValueError(
             "Gemini did not return a usable action. Check the server key, model and quota, then retry."
         ) from None
+
+
+def selected_motion(req, action):
+    """Do not interpret a relative move as a second absolute offset."""
+    if action.action not in ("wall", "opening"):
+        return action
+    text = req.text.lower()
+    if (
+        req.element
+        and req.element.kind == action.action
+        and re.search(r"\b(this|selected|it)\b", text)
+    ):
+        action.object_id = req.element.id
+    amount = re.search(r"(\d+(?:\.\d+)?)\s*(mm|cm|feet|foot|ft|inches|in|m)\b", text)
+    way = re.findall(r"\b(left|right|up|down)\b", text)
+    if (
+        amount
+        and len(way) == 1
+        and re.search(r"\b(slide|move|shift|nudge)\b", text)
+        and not re.search(r"\b(from|width|wider|offset|edge|end)\b", text)
+    ):
+        dist = mm(
+            amount[1],
+            {"feet": "ft", "foot": "ft", "inches": "in"}.get(amount[2], amount[2]),
+        )
+        dx, dy = {
+            "left": (-dist, 0),
+            "right": (dist, 0),
+            "up": (0, -dist),
+            "down": (0, dist),
+        }[way[0]]
+        return Action(action=action.action, object_id=action.object_id, dx=dx, dy=dy)
+    if action.dx or action.dy:
+        action.offset = None
+    return action
 
 
 def one(items, label):
@@ -118,6 +202,53 @@ def local(req):
     p = req.project
     if re.search(r"\bundo\b", t):
         return Action(action="undo")
+    bearing = next(
+        (
+            d
+            for d in sorted(COMPASS, key=len, reverse=True)
+            if d.lower() in t.replace("-", "").replace(" ", "")
+        ),
+        None,
+    )
+    if (
+        bearing
+        and any(
+            s in t for s in ("house", "facing", "face", "road", "entrance", "entry")
+        )
+        and "kitchen" not in t
+    ):
+        target = (
+            "road"
+            if "road" in t
+            else "entrance"
+            if "entry" in t or "entrance" in t
+            else "facing"
+        )
+        return Action(action="orient", target=target, direction=bearing)
+    if (
+        req.element
+        and req.element.kind in ("wall", "opening")
+        and any(s in t for s in ("slide", "move", "shift", "widen", "width"))
+    ):
+        distance = re.search(r"(\d+(?:\.\d+)?)\s*(mm|cm|feet|foot|ft|inches|in|m)\b", t)
+        if not distance:
+            raise ValueError("How far should I move it? For example, 10 cm right.")
+        amount = mm(
+            distance[1],
+            {"feet": "ft", "foot": "ft", "inches": "in"}.get(distance[2], distance[2]),
+        )
+        if "width" in t or "widen" in t:
+            return Action(
+                action=req.element.kind, object_id=req.element.id, span=amount
+            )
+        if not any(word in t for word in ("left", "right", "up", "down")):
+            raise ValueError("Which way should it move?")
+        return Action(
+            action=req.element.kind,
+            object_id=req.element.id,
+            dx=amount if "right" in t else -amount if "left" in t else 0,
+            dy=amount if "down" in t else -amount if "up" in t else 0,
+        )
     if "vastu" in t:
         return Action(action="vastu")
     if t.startswith("unlock"):
@@ -159,16 +290,26 @@ def local(req):
     ]
     if not rooms and "bedroom" in t:
         rooms = [r for r in p.plan.rooms if r.kind in ("master", "bed", "bed3")]
+    if req.element and req.element.kind == "room" and not rooms:
+        rooms = [r for r in p.plan.rooms if r.id == req.element.id]
+    if "swap" in t and len(rooms) == 2:
+        return Action(action="exchange", room=rooms[0].id, other=rooms[1].id)
+    if bearing and rooms:
+        return Action(action="move_room", room=one(rooms, "room").id, direction=bearing)
     if "window" in t:
         return Action(action="add_window", room=one(rooms, "room").id)
-    if "width" in t or "length" in t:
+    if "width" in t or "length" in t or re.search(r"\b(wide|long)\b", t):
         values = re.findall(r"\d+(?:\.\d+)?", t)
         if not values:
             raise ValueError("What measurement should the room have?")
         return Action(
             action="resize",
             room=one(rooms, "room").id,
-            **{("width" if "width" in t else "length"): mm(values[-1], unit)},
+            **{
+                ("width" if "width" in t or "wide" in t else "length"): mm(
+                    values[-1], unit
+                )
+            },
         )
     if "floor" in t or "marble" in t:
         material = next(
@@ -261,7 +402,10 @@ def execute(p, a):
     if kind == "vastu":
         rep = report(p.config, p.plan)
         if rep["score"] is None:
-            return "Enable Vastu scoring in Plan settings first.", notes
+            return (
+                "No preferences yet. Open Compass & Vastu and pick a room and preferred direction.",
+                notes,
+            )
         return f"Vastu compatibility {rep['score']}%\n" + "\n".join(
             f"{r['name']} · {r['direction']} — "
             + ("matches" if r["ok"] else "try " + r["suggestion"])
@@ -270,9 +414,94 @@ def execute(p, a):
     if kind in ("lock", "unlock"):
         p.locked = kind == "lock"
         return ("Architecture locked." if p.locked else "Architecture unlocked."), notes
-    if kind in ("resize", "add_window", "add_bath", "generate", "kitchen_se"):
+    if kind == "preference":
+        if not target or not a.direction:
+            raise ValueError("Which room and preferred direction?")
+        p.config.preferences[target.id] = a.direction
+        return f"Saved {a.direction} as your preference for {target.name}.", notes
+    if kind in (
+        "orient",
+        "wall",
+        "opening",
+        "exchange",
+        "move_room",
+        "kitchen_se",
+        "resize",
+    ):
+        if kind == "kitchen_se":
+            target = one([r for r in p.plan.rooms if r.kind == "kitchen"], "kitchen")
+            a.direction = "Southeast"
+        if kind == "orient":
+            if not a.target or not a.direction:
+                raise ValueError(
+                    "Should I change the house, entrance or road direction?"
+                )
+            e = Edit(kind="orient", id=a.target, direction=a.direction)
+            reply = f"Set the {a.target} direction to {a.direction}."
+        elif kind in ("wall", "opening"):
+            if not a.object_id:
+                raise ValueError(
+                    "Which one? Select it on the blueprint, then tell me how far to move it."
+                )
+            el = one(
+                [
+                    j
+                    for j in (p.plan.walls if kind == "wall" else p.plan.openings)
+                    if j.id == a.object_id
+                ],
+                kind,
+            )
+            if not any((a.span, a.width, a.length, a.offset is not None, a.dx, a.dy)):
+                raise ValueError("What distance or size would you like?")
+            if (kind == "wall" and (a.dy if el.vertical else a.dx)) or (
+                kind == "opening" and (a.dx if el.vertical else a.dy)
+            ):
+                raise ValueError(
+                    "Move the wall perpendicular to its length, or slide an opening along the wall."
+                )
+            if kind == "wall" and a.offset is not None and not (a.dx or a.dy):
+                if el.vertical:
+                    a.dx = a.offset - el.x
+                else:
+                    a.dy = a.offset - el.y
+            e = Edit(
+                kind=kind,
+                id=el.id,
+                dx=a.dx,
+                dy=a.dy,
+                span=a.span or a.width or a.length,
+                offset=a.offset,
+            )
+            reply = "Updated the selected " + kind + " and its connected geometry."
+        else:
+            if not target:
+                raise ValueError("Which room should change?")
+            if kind == "resize" and not (a.width or a.length):
+                raise ValueError("What width or length should the room have?")
+            e = Edit(
+                kind="swap"
+                if kind == "exchange"
+                else "direction"
+                if a.direction
+                else "room",
+                id=target.id,
+                other=a.other,
+                direction=a.direction,
+                width=a.width,
+                length=a.length,
+                dx=a.dx,
+                dy=a.dy,
+            )
+            reply = f"Updated {target.name}."
+        notes = apply_edit(p, e)
+        return reply, notes
+    if kind in ("add_window", "add_bath", "generate"):
         c = p.config.model_copy(deep=True)
         if kind == "generate":
+            if a.building:
+                c.building = a.building
+                if a.building == "House":
+                    c.flats = 1
             if a.bhk:
                 c.bhk = a.bhk
             if a.width:
@@ -283,33 +512,14 @@ def execute(p, a):
                 c.h = a.length - 2 * c.setback
         elif kind == "add_bath":
             c.attached = True
-        elif kind in ("resize", "add_window"):
+        elif kind == "add_window":
             if not target:
-                raise ValueError("Which room should change?")
-            if kind == "resize":
-                if not (a.width or a.length):
-                    raise ValueError("Specify a new width or length.")
-                size = c.sizes.setdefault(target.id, Size())
-                if a.width:
-                    size.w = a.width
-                if a.length:
-                    size.h = a.length
-            elif target.id not in c.extraWindows:
-                c.extraWindows.append(target.id)
-        check_locks(p, c)
-        if p.locked:
-            raise ValueError("Unlock the architecture before generating a new plan.")
-        c, plan, _ = solve(
-            Config.model_validate(c.model_dump()),
-            "Southeast" if kind == "kitchen_se" else None,
-        )
-        changed = p.plan != plan
-        notes = rebuild(p, c, plan)
-        return (
-            "Updated the layout and refitted the furniture."
-            if changed and p.items
-            else "Applied the plan settings."
-        ), notes
+                raise ValueError("Which room needs another window?")
+            if target.id in c.extraWindows:
+                raise ValueError("That room already has an extra window.")
+            c.extraWindows.append(target.id)
+        notes = reconfigure(p, Config.model_validate(c.model_dump()))
+        return "Updated the plan and kept furniture where it still fits.", notes
     if kind == "floor":
         if not a.material:
             raise ValueError("Choose marble, oak, tile, granite or walnut.")
@@ -367,6 +577,28 @@ def execute(p, a):
     else:
         obj = one([i for i in p.items if i.id == a.object_id], "selected object")
         room = next(r for r in p.plan.rooms if r.id == obj.room)
+        if kind == "move_item":
+            if not (a.dx or a.dy):
+                raise ValueError("How far and in which direction should I move it?")
+            obj.x += a.dx
+            obj.y += a.dy
+            dest = next(
+                (
+                    r
+                    for r in p.plan.rooms
+                    if r.x < obj.x < r.x + r.w and r.y < obj.y < r.y + r.h
+                ),
+                None,
+            )
+            if not dest:
+                raise ValueError("This would put the item outside a room.")
+            obj.room = dest.id
+        if kind == "resize_item":
+            if not (a.width or a.length):
+                raise ValueError("What new measurement should I use?")
+            obj.w = a.width or obj.w
+            obj.h = a.length or obj.h
+            type(obj).model_validate(obj.model_dump())
         if kind == "replace":
             obj.asset = a.asset
             obj.w, obj.h = CATALOG[a.asset]["w"], CATALOG[a.asset]["h"]

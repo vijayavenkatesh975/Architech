@@ -1,0 +1,221 @@
+#inspector {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 3px 0 var(--accent);
+  background: color-mix(in srgb, var(--light), transparent 64%);
+}
+#inspector .fields {
+  padding: 10px 0;
+}
+#inspector .hint {
+  font-size: 12px;
+  line-height: 1.6;
+}
+#readout {
+  font-weight: 600;
+  letter-spacing: -0.18px;
+}
+.adjacent {
+  white-space: pre-line;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+.dial {
+  width: 220px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  position: relative;
+  margin: auto;
+  background:
+    radial-gradient(
+      circle,
+      transparent 40%,
+      var(--light) 41%,
+      var(--light) 42%,
+      transparent 43%
+    ),
+    linear-gradient(
+      45deg,
+      transparent 49.8%,
+      var(--line) 50%,
+      transparent 50.2%
+    ),
+    linear-gradient(
+      -45deg,
+      transparent 49.8%,
+      var(--line) 50%,
+      transparent 50.2%
+    );
+  border: 1px solid var(--line);
+}
+.dial > * {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  top: 50%;
+  left: 50%;
+}
+.dial button {
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  background: white;
+  font-size: 12px;
+  font-weight: 600;
+}
+.dial button:hover {
+  border-color: var(--accent);
+}
+.dial button.active {
+  color: white;
+  background: #6944e7;
+}
+.dial strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+#gestureTip {
+  position: absolute;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #9a3140;
+  color: white;
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-size: 12px;
+  pointer-events: none;
+}
+#library button {
+  padding: 10px 5px;
+  white-space: normal;
+  cursor: grab;
+}
+#library button:active {
+  cursor: grabbing;
+}
+#library img {
+  pointer-events: none;
+}
+#library .tile:hover {
+  border-color: var(--accent);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #edf2ff;
+  --line: #33415b;
+  --accent: #b7a1ff;
+  --light: #382e59;
+  --muted: #aebbd2;
+  --surface: #192133;
+  --raised: #212c42;
+}
+[data-theme="dark"]
+  :is(body, aside, header, footer, dialog, .floating, #loading, .dial button) {
+  background: var(--surface);
+  color: var(--ink);
+}
+[data-theme="dark"] #workspace {
+  background: #101728;
+}
+[data-theme="dark"]
+  :is(
+    label,
+    .label,
+    button,
+    #chat p,
+    .copy,
+    .hint,
+    #model,
+    .eyebrow,
+    .panelhead button,
+    summary svg:last-child
+  ) {
+  color: #bbc7dc;
+}
+[data-theme="dark"]
+  :is(
+    .suggestion,
+    .tile,
+    .outlineBtn,
+    .floating,
+    #composer,
+    .segments button,
+    select,
+    input:not([type="checkbox"]),
+    .field
+  ) {
+  border-color: var(--line);
+}
+[data-theme="dark"]
+  :is(
+    input:not([type="checkbox"]),
+    select,
+    .field,
+    textarea,
+    nav,
+    .bubble,
+    .suggestion,
+    .star
+  ) {
+  background: var(--raised);
+  color: var(--ink);
+}
+[data-theme="dark"] .floor select {
+  background: transparent;
+}
+[data-theme="dark"]
+  :is(button.active, button:hover, .bubble.user, #furnish:hover) {
+  background: var(--light);
+  color: var(--accent);
+}
+[data-theme="dark"] :is(button.primary, .dial button.active) {
+  color: white;
+  background: #7651ec;
+}
+[data-theme="dark"] button.primary:hover {
+  background: #8766fc;
+}
+[data-theme="dark"] button.primary {
+  color: #fff;
+}
+[data-theme="dark"] .star {
+  border-color: #594886;
+  color: var(--accent);
+}
+[data-theme="dark"] .segments button.active {
+  border-color: #ac90ff;
+}
+[data-theme="dark"] #toast:not(.error) {
+  background: #dfd6ff;
+  color: #18132e;
+}
+[data-theme="dark"] dialog::backdrop {
+  background: #080e1db8;
+}
+[data-theme="dark"] footer {
+  color: var(--muted);
+}
+[data-theme="dark"] #furnish {
+  border-color: #684ea5;
+  color: var(--accent);
+}
+[data-theme="dark"] :is(#inputs, #chat, dialog) {
+  scrollbar-color: #465374 transparent;
+}
+@media (max-width: 450px) {
+  #name {
+    max-width: 26vw;
+  }
+  header button {
+    padding: 6px;
+  }
+  #export {
+    padding: 9px;
+  }
+  #gestureTip {
+    bottom: 136px;
+    width: 80%;
+  }
+}

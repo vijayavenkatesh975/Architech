@@ -1,22 +1,3 @@
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-
-from app import db
-from app.main import app
-
-
-@pytest.fixture()
-def client(tmp_path, monkeypatch):
-    engine = create_engine(f"sqlite:///{tmp_path}/test.db")
-    monkeypatch.setattr(db, "engine", engine)
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.setenv("SECURE_COOKIES", "false")
-    with TestClient(app) as client:
-        yield client
-    engine.dispose()
-
-
 def test_crud(client):
     p = client.get("/api/sample").json()["project"]
     obj = client.post("/api/projects", json=p).json()
@@ -53,10 +34,8 @@ def test_chat_and_import(client):
     p = client.get("/api/sample").json()["project"]
     req = {"project": p, "text": "Make the kitchen southeast-facing"}
     response = client.post("/api/chat", json=req).json()
-    assert any(
-        r["id"] == "kitchen" and r["direction"] == "Southeast"
-        for r in response["vastu"]["rules"]
-    )
+    assert response["vastu"]["positions"]["kitchen"] == "Southeast"
+    assert response["vastu"]["rules"] == []
     p["items"][0]["x"] = -50
     assert client.post("/api/validate", json=p).status_code == 422
     assert client.post("/api/projects", json=p).status_code == 422

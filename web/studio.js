@@ -1,4 +1,4 @@
-import { $, view, area, fit, mode } from "./canvas.js";
+import { $, view, area, fit, layers } from "./canvas.js";
 import { draw, preload, selectItem, snapshot } from "./drawing.js";
 import {
   settingsPanel,
@@ -10,6 +10,15 @@ import {
   units,
 } from "./panel.js";
 
+import {
+  bindArchitecture,
+  compassDialog,
+  inspector,
+  syncInspector,
+} from "./architecture.js";
+import { createDraft } from "./draft.js";
+import { vector, rasterize } from "./symbols.js";
+let draft;
 let p,
   analysis,
   assets,
@@ -49,11 +58,16 @@ dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
 async function api(path, data, method) {
-  const res = await fetch("/api/" + path, {
-    method: method || (data ? "POST" : "GET"),
-    headers: { "Content-Type": "application/json" },
-    body: data ? JSON.stringify(data) : undefined,
-  });
+  const res = await fetch(
+    "/api/" + path,
+    data instanceof FormData
+      ? { method: "POST", body: data }
+      : {
+          method: method || (data ? "POST" : "GET"),
+          headers: { "Content-Type": "application/json" },
+          body: data ? JSON.stringify(data) : undefined,
+        },
+  );
   const result = await res
     .json()
     .catch(() => ({ detail: "The server could not complete this request." }));
@@ -72,7 +86,7 @@ function loading(value, msg = "Updating plan…") {
   busy = value;
   $("loading").hidden = !value;
   $("loading").innerHTML = "<span></span>" + esc(msg);
-  $("send").disabled = value;
+  $("send").disabled = value || !!p?.free;
 }
 async function run(task, msg) {
   if (busy) return;
@@ -81,7 +95,10 @@ async function run(task, msg) {
     await task();
   } catch (e) {
     toast(e.message, true);
-    if (p) draw(p, actions);
+    if (p) {
+      panel();
+      draw(p, actions);
+    }
   } finally {
     loading(false);
   }
@@ -93,9 +110,28 @@ function stash() {
 }
 function accept(result, save = true) {
   if (save) stash();
+  if (!save && p?.name !== result.project.name) view.arch = null;
   const changed =
-    JSON.stringify(p?.plan) !== JSON.stringify(result.project.plan);
+    p?.config.w !== result.project.config.w ||
+    p?.config.h !== result.project.config.h;
+  cancelPreview();
+  if (view.arch) {
+    const list =
+      result.project.plan[
+        view.arch.kind === "room"
+          ? "rooms"
+          : view.arch.kind === "wall"
+            ? "walls"
+            : "openings"
+      ];
+    if (!list.some((n) => n.id === view.arch.id)) view.arch = null;
+  }
   p = result.project;
+  if (p.free && (p.underlay || p.drawing.length)) view.cad = true;
+  if (!save && p.free && !p.underlay && !p.drawing.length) {
+    view.cad = false;
+    view.interior = false;
+  }
   analysis = result.vastu;
   if (!p.items.some((i) => i.id === view.selected)) view.selected = null;
   render();
@@ -112,8 +148,14 @@ function history(back = true) {
     to = back ? redo : undo;
   if (!from.length) return;
   to.push({ p, analysis });
+  cancelPreview();
   const old = from.pop();
+  if (old.p.free !== p.free) {
+    view.cad = old.p.free && !!(old.p.underlay || old.p.drawing.length);
+    view.interior = false;
+  }
   p = old.p;
+  draft.reset();
   analysis = old.analysis;
   view.selected = null;
   render();
@@ -132,35 +174,206 @@ function edit(mutator) {
   });
 }
 function showVastu() {
-  const rules = analysis.rules
-    .map(
-      (r) =>
-        '<div class="flex gap-3 items-start py-2 border-b">' +
-        icon(r.ok ? "circle-check" : "circle-alert") +
-        "<div><strong>" +
-        esc(r.name) +
-        "</strong> · " +
-        r.direction +
-        '<p class="copy">' +
-        (r.ok ? "Preference satisfied" : "Try " + r.suggestion) +
-        "</p></div></div>",
-    )
-    .join("");
-  modal(
-    "Vastu preferences" +
-      (analysis.score == null ? "" : " · " + analysis.score + "%"),
-    '<p class="copy">Optional traditional preferences. The front entrance faces ' +
-      p.config.facing +
-      ". The road is on the " +
-      p.config.road.toLowerCase() +
-      " side.</p>" +
-      rules +
-      '<p class="hint mt-4">Choose Optimize layout in Plan settings to compare template arrangements.</p>',
+  if (p.drawing.length)
+    return run(async () => {
+      const data = await api("validate", p);
+      analysis = data.vastu;
+      compassDialog(p, analysis, modal, actions);
+    });
+  compassDialog(p, analysis, modal, actions);
+}
+let serial = 0,
+  queued = null,
+  active = false,
+  fieldTimer;
+function cancelPreview() {
+  clearTimeout(fieldTimer);
+  serial++;
+  queued = null;
+  $("gestureTip").hidden = true;
+}
+async function preview(edit) {
+  queued = edit;
+  if (active) return;
+  active = true;
+  while (queued) {
+    const change = queued,
+      version = serial,
+      base = p;
+    queued = null;
+    try {
+      const data = await api("edit?preview=true", {
+        project: base,
+        edit: change,
+      });
+      if (version !== serial || base !== p) continue;
+      const draft = {
+        ...p,
+        plan: data.plan,
+        config: data.config,
+        items: data.items,
+      };
+      draw(draft, actions);
+      syncInspector(draft);
+      $("gestureTip").hidden = true;
+    } catch (e) {
+      if (version !== serial || base !== p) continue;
+      $("gestureTip").textContent = e.message;
+      $("gestureTip").hidden = false;
+    }
+  }
+  active = false;
+}
+function resetWorkspace(data, label) {
+  id = revision = null;
+  undo = [];
+  redo = [];
+  dirty = false;
+  view.interior = false;
+  view.cad = !!(
+    data.project.free &&
+    (data.project.underlay || data.project.drawing.length)
   );
+  view.arch = view.selected = null;
+  draft.reset();
+  focusRoom(null);
+  accept(data, false);
+  fit();
+  saved(label);
+}
+function upload() {
+  dialog.close();
+  $("upload").value = "";
+  $("upload").onchange = () => {
+    const file = $("upload").files[0];
+    if (!file) return;
+    if (/\.dwg$/i.test(file.name))
+      return modal(
+        "Convert DWG to DXF",
+        '<p class="copy">Open the file in AutoCAD or ODA File Converter. Export the floor in model space as an ASCII DXF (2013). Explode blocks for best results. Import that DXF here, or print a single floor to PDF.</p>',
+      );
+    run(async () => {
+      if (file.size > 8000000) throw Error("Maximum plan size is 8 MB.");
+      const body = new FormData();
+      body.append("file", file);
+      const result = await api("import", body);
+      if (dirty && !(await persist())) return;
+      resetWorkspace(result, "Imported drawing");
+      modified();
+      actions.showTools();
+      modal(
+        "Review your drawing",
+        '<div class="fields"><p class="copy">' +
+          result.project.drawing.filter((o) => o.kind === "room").length +
+          ' possible rooms. Check the suggested boundaries, names and openings against the original. Select any suggestion to edit or delete it. PDF uses the first page.</p><p class="hint">' +
+          (p.calibrated
+            ? "DXF units detected. Check the scale before furnishing."
+            : "Scale is estimated. Mark a known distance before auto placement.") +
+          "</p>" +
+          button("manualMode", "pencil", "Manual interior", "outlineBtn") +
+          button("scaleMode", "ruler", "Calibrate scale", "outlineBtn") +
+          button("autoMode", "sparkles", "Automatic interior", "primary") +
+          "</div>",
+      );
+      $("manualMode").onclick = () => {
+        dialog.close();
+        switchMode(true);
+      };
+      $("scaleMode").onclick = () => {
+        dialog.close();
+        draft.calibrate();
+      };
+      $("autoMode").onclick = () => {
+        dialog.close();
+        if (!p.calibrated) {
+          draft.calibrate(true);
+          return;
+        }
+        actions.arrange("");
+      };
+    }, "Reading drawing…");
+  };
+  $("upload").click();
 }
 const actions = {
+  commit,
+  modal,
+  upload,
+  showTools() {
+    toggle("Left", true);
+    if (innerWidth <= 900) toggle("Right", false);
+  },
+  arrange(room) {
+    if (!p.free && !p.drawing.some((o) => o.kind === "room"))
+      return actions.furnish();
+    return run(async () => {
+      const next = await api("arrange?room=" + encodeURIComponent(room), p);
+      view.interior = p.free;
+      view.cad = true;
+      accept(next);
+    }, "Checking furniture clearances…");
+  },
+  park(key, vehicle) {
+    return run(
+      async () =>
+        accept(await api("parking/" + key + "?vehicle=" + vehicle, p)),
+      "Checking access aisle…",
+    );
+  },
   toast,
+  current: () => p,
+  busy: () => busy,
   vastu: showVastu,
+  preview,
+  fieldPreview(change) {
+    clearTimeout(fieldTimer);
+    fieldTimer = setTimeout(() => preview(change), 120);
+  },
+  pick(s) {
+    cancelPreview();
+    view.arch = s;
+    if (s?.kind === "room") focusRoom(s.id);
+    if (s && !visible("Left") && innerWidth > 900) toggle("Left", true);
+    panel();
+    $("inputs").scrollTop = 0;
+    draw(p, actions);
+  },
+  apply(change) {
+    cancelPreview();
+    if (dialog.open) dialog.close();
+    if (p.free && change.kind === "orient")
+      return edit((n) => {
+        n.config[change.id] = change.direction;
+      });
+    return run(async () => {
+      try {
+        const result = await api("edit", { project: p, edit: change });
+        if (change.kind === "orient") toast("Direction updated");
+        accept(result);
+      } catch (e) {
+        panel();
+        throw e;
+      }
+    }, "Checking layout…");
+  },
+  preferences(preferences) {
+    dialog.close();
+    return edit((n) => {
+      n.config.preferences = preferences;
+      n.config.vastu = "off";
+    });
+  },
+  restore(key, room) {
+    run(async () => {
+      const data = await api(
+        "restore/" + key + "?room=" + encodeURIComponent(room),
+        p,
+      );
+      view.selected = key;
+      accept(data);
+      $("inputs").scrollTop = 0;
+    });
+  },
   lock: () => commit({ ...p, locked: !p.locked }),
   room: (r) => {
     focusRoom(r.id);
@@ -170,6 +383,7 @@ const actions = {
   },
   select: (i) => {
     if (i) focusRoom(i.room);
+    if (i && !visible("Left")) toggle("Left", true);
     selectItem(i?.id || null);
     panel();
     if (i) $("inputs").scrollTop = 0;
@@ -183,13 +397,11 @@ const actions = {
         return;
       let result = await api("generate", { project: p, config });
       if (
-        p.items.length &&
-        JSON.stringify(result.project.plan) !== JSON.stringify(p.plan) &&
-        !confirm(
-          "The new layout will refit the furniture on each storey. You can undo this change.",
-        )
+        result.project.unplaced?.length > p.unplaced?.length &&
+        !confirm("Some pieces won't fit. Keep them in Unplaced for later?")
       )
         return;
+      view.arch = null;
       accept(result);
       if (!result.notes.length)
         toast("Plan generated · " + area(p.config, p.unit));
@@ -198,25 +410,38 @@ const actions = {
     run(async () => {
       if (
         p.items.length &&
-        view.interior &&
         !confirm(
           "Replace the current furniture with an automatic layout? You can undo this.",
         )
       )
         return;
       const result = await api("furnish", p);
+      view.cad = false;
       view.interior = true;
+      view.arch = null;
+      focusRoom(null);
       accept(result);
       if (!result.notes.length) toast(p.items.length + " objects placed");
     }, "Placing furniture…"),
-  add: (key, room) =>
+  add: (key, room, point) =>
     run(async () => {
       const result = await api(
-        "add/" + key + "?room=" + encodeURIComponent(room),
+        "add/" +
+          key +
+          "?room=" +
+          encodeURIComponent(room) +
+          (point ? "&x=" + point.x + "&y=" + point.y : ""),
         p,
       );
-      view.selected = result.project.items.at(-1).id;
+      const added = result.project.items.at(-1);
+      view.selected = added.id;
       accept(result);
+      toast(
+        assets[key].name +
+          " added to " +
+          p.plan.rooms.find((r) => r.id === added.room).name +
+          ". Drag to move.",
+      );
       $("inputs").scrollTop = 0;
     }),
   edit: (i) =>
@@ -245,31 +470,47 @@ const actions = {
   paint: (color) => commit({ ...p, wallColor: color }),
 };
 function panel() {
+  if (view.cad) return draft.panel();
   settingsPanel(p, actions);
+  inspector(p, actions);
 }
-function switchMode(interior) {
+function switchMode(interior, cad = false) {
   view.selected = null;
-  selectItem(null);
-  mode(interior);
-  controls();
-  panel();
-  chat();
+  view.arch = null;
+  cancelPreview();
+  draft.reset();
+  view.cad = cad || !!(p.free && (interior || p.drawing.length || p.underlay));
+  view.interior = interior;
+  if (interior) focusRoom(null);
+  if (view.cad || interior) actions.showTools();
+  render();
+  $("inputs").scrollTop = 0;
 }
 function controls() {
-  $("blue").classList.toggle("active", !view.interior);
+  const blank = p.free && !p.drawing.length && !p.underlay;
+  $("start").hidden = !(blank && !view.cad);
+  $("cad").classList.toggle("active", view.cad && !view.interior);
+  $("blue").classList.toggle("active", !view.interior && !view.cad);
   $("inside").classList.toggle("active", view.interior);
-  $("furnish").hidden = view.interior;
+  $("furnish").hidden = view.interior || view.cad || p.free;
   $("lock").innerHTML = icon(p.locked ? "lock-keyhole" : "lock-keyhole-open");
   $("lock").classList.toggle("active", p.locked);
   $("lock").title = p.locked ? "Unlock architecture" : "Lock architecture";
   $("undo").disabled = !undo.length;
   $("redo").disabled = !redo.length;
   $("name").textContent = p.name;
-  $("area").innerHTML = icon("scan-line") + area(p.config, p.unit);
+  $("area").innerHTML =
+    icon("scan-line") +
+    (blank && !view.cad
+      ? "No plan yet"
+      : p.underlay && !p.calibrated
+        ? "Scale estimated"
+        : area(p.config, p.unit));
   $("vastuScore").innerHTML =
     icon("compass") +
-    "Vastu " +
-    (analysis.score == null ? "off" : analysis.score + "%");
+    (analysis.score == null
+      ? "Compass & Vastu"
+      : "My Vastu " + analysis.score + "%");
   icons();
 }
 function render() {
@@ -280,6 +521,7 @@ function render() {
     .join("");
   $("floor").selectedIndex = Math.min(index, p.config.floors - 1);
   controls();
+  draft.refresh();
   panel();
   draw(p, actions);
   chat();
@@ -317,6 +559,58 @@ function settings() {
   };
 }
 function bind() {
+  draft = createDraft(actions);
+  view.onLayers = () => draft.scene();
+  bindArchitecture(actions);
+  $("north").onclick = showVastu;
+  $("bring").onclick = upload;
+  $("begin").onclick = () => {
+    actions.showTools();
+    $("section-plot").open = true;
+    $("plotW").focus();
+  };
+  $("beginDraw").onclick = () => switchMode(false, true);
+  $("resume").onclick = () => {
+    projectMenu();
+    $("open").click();
+  };
+  $("cad").onclick = () => switchMode(false, true);
+  function theme() {
+    view.dark = document.documentElement.dataset.theme === "dark";
+    $("theme").innerHTML = icon(view.dark ? "sun" : "moon");
+    $("theme").title = view.dark ? "Use light theme" : "Use dark theme";
+    icons();
+    if (p) {
+      draw(p, actions);
+      draft.scene();
+    }
+  }
+  theme();
+  $("theme").onclick = () => {
+    const key = view.dark ? "light" : "dark";
+    document.documentElement.dataset.theme = key;
+    localStorage.setItem("planora-theme", key);
+    theme();
+  };
+  const stageEl = $("stage");
+  stageEl.ondragover = (e) => {
+    if (view.interior && e.dataTransfer.types.includes("application/planora")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+  };
+  stageEl.ondrop = (e) => {
+    e.preventDefault();
+    const key = e.dataTransfer.getData("application/planora");
+    if (!view.interior || !Object.hasOwn(assets, key)) return;
+    const rect = stageEl.getBoundingClientRect(),
+      g = layers[4];
+    const snap = (v) => (view.snap ? Math.round(v / 100) * 100 : Math.round(v));
+    actions.add(key, "", {
+      x: snap((e.clientX - rect.left - g.x()) / g.scaleX()),
+      y: snap((e.clientY - rect.top - g.y()) / g.scaleY()),
+    });
+  };
   toggle("Left", innerWidth > 900);
   toggle("Right", innerWidth > 1160);
   for (const side of ["Left", "Right"]) {
@@ -337,7 +631,11 @@ function bind() {
   $("settings").onclick = $("model").onclick = settings;
   $("undo").onclick = () => history();
   $("redo").onclick = () => history(false);
-  $("blue").onclick = () => switchMode(false);
+  $("blue").onclick = () => {
+    switchMode(false);
+    if (p.free && view.cad)
+      toast("This is a free drawing. Use New project for connected plans.");
+  };
   $("inside").onclick = () => switchMode(true);
   $("furnish").onclick = actions.furnish;
   $("lock").onclick = actions.lock;
@@ -369,6 +667,7 @@ function bind() {
     )
       return;
     const k = e.key.toLowerCase();
+    if (view.cad && !busy && draft.keyboard(e)) return;
     if (e.ctrlKey || e.metaKey) {
       if (["y", "z", "s", "d"].includes(k)) e.preventDefault();
       if (k === "s") persist(true);
@@ -376,33 +675,29 @@ function bind() {
       if (k === "d" && view.selected)
         actions.duplicate(p.items.find((i) => i.id === view.selected));
     } else if (k === "delete" && view.selected) actions.remove();
-    else if (k === "escape") actions.select(null);
+    else if (k === "escape")
+      view.interior ? actions.select(null) : actions.pick(null);
     else if (["f", "v", "h"].includes(k))
       $({ f: "fit", v: "select", h: "pan" }[k]).click();
   });
 }
 async function boot() {
   try {
-    const [info, library, list] = await Promise.all([
+    const [info, library] = await Promise.all([
       api("status"),
       api("catalog"),
-      api("projects"),
       document.fonts.ready,
     ]);
     assets = library;
     actions.assets = assets;
     status = info;
     const [sample] = await Promise.all([
-      api("sample"),
+      api("blank"),
       preload(Object.keys(assets)),
       document.fonts.load("bold 13px Inter"),
     ]);
     bind();
-    if (list.length) await openProject(list[0].id);
-    else {
-      accept(sample, false);
-      saved("Sample project");
-    }
+    resetWorkspace(sample, "New project");
     loading(false);
   } catch (e) {
     $("loading").textContent = "Could not load studio. " + e.message;
@@ -410,12 +705,48 @@ async function boot() {
   }
 }
 function saved(msg) {
+  if (status.temporary && msg === "All changes saved")
+    msg = "Saved temporarily · Export JSON";
   $("status").innerHTML = icon("cloud-check") + esc(msg);
   icons();
 }
 function chat() {
   $("model").innerHTML =
     icon("zap") + (status.gemini ? "Gemini" : "Local commands");
+  $("prompt").disabled = $("send").disabled = p.free;
+  $("prompt").placeholder = p.free
+    ? "Available with a generated plan"
+    : "Ask Planora to edit your plan…";
+  if (p.free) {
+    $("chat").innerHTML =
+      '<div class="intro"><div class="star">' +
+      icon("sparkles") +
+      "</div><h3>" +
+      (view.cad ? "Drawing tips" : "Design assistant") +
+      "</h3><p>" +
+      (view.cad
+        ? "Choose a tool and click the plan. Drag handles to resize, or use Properties for exact dimensions. Use Auto interiors after reviewing room types."
+        : "Generate a plan to edit rooms and furniture with the assistant.") +
+      '</p></div><div class="eyebrow">Quick start</div>' +
+      button("tryHouse", "house", "Try a 2BHK house", "suggestion") +
+      button("showProjects", "folder-open", "Open a project", "suggestion") +
+      button("drawHelp", "keyboard", "Keyboard shortcuts", "suggestion");
+    $("tryHouse").onclick = () => {
+      projectMenu();
+      $("houseExample").click();
+    };
+    $("showProjects").onclick = () => {
+      projectMenu();
+      $("open").click();
+    };
+    $("drawHelp").onclick = () =>
+      modal(
+        "Keyboard shortcuts",
+        '<p class="copy">Ctrl + S saves. Ctrl + Z undoes and Ctrl + Y redoes. V selects, H pans and F fits the sheet. In Draw, Shift-click adds to the selection, Ctrl + D duplicates, R rotates, arrow keys nudge, Delete removes and Esc cancels.</p>',
+      );
+    icons();
+    return;
+  }
   const suggestions = view.interior
     ? [
         ["rotate-cw", "Rotate the sofa 90°"],
@@ -426,7 +757,7 @@ function chat() {
     : [
         ["bed-double", "Make this a 3 BHK"],
         ["bath", "Add an attached bathroom"],
-        ["compass", "Check Vastu compatibility"],
+        ["compass", "Make the house face east"],
         ["armchair", "Generate interiors"],
       ];
   const body = p.chat
@@ -477,7 +808,12 @@ async function persist(manual = false) {
       revision = info.revision;
       dirty = data !== p;
       saved(dirty ? "Unsaved changes" : "All changes saved");
-      if (manual) toast("Saved " + info.name);
+      if (manual)
+        toast(
+          status.temporary
+            ? "Saved temporarily on Render. Export editable JSON to keep a permanent copy."
+            : "Saved " + info.name,
+        );
       return true;
     } catch (e) {
       dirty = true;
@@ -493,6 +829,10 @@ async function persist(manual = false) {
 async function openProject(key) {
   const obj = await api("projects/" + key);
   const data = await api("validate", obj.project);
+  draft.reset();
+  view.interior = false;
+  view.cad = false;
+  view.arch = null;
   id = key;
   revision = obj.revision;
   dirty = false;
@@ -508,6 +848,9 @@ function projectMenu() {
     p.name,
     [
       ["new", "file-plus", "New project"],
+      ["houseExample", "house", "Try a 2BHK house · unfurnished"],
+      ["sampleExample", "armchair", "Open furnished example"],
+      ["importPlan", "file-up", "Import drawing"],
       ["open", "folder-open", "Open project"],
       ["rename", "pencil", "Rename"],
       ["copyProject", "copy", "Duplicate"],
@@ -519,6 +862,24 @@ function projectMenu() {
       .join(""),
   );
   $("prefs").onclick = settings;
+  $("importPlan").onclick = upload;
+  $("sampleExample").onclick = () => {
+    dialog.close();
+    run(async () => {
+      if (dirty && !(await persist())) return;
+      resetWorkspace(await api("sample"), "Furnished example");
+    });
+  };
+  $("houseExample").onclick = () => {
+    dialog.close();
+    run(async () => {
+      if (dirty && !(await persist())) return;
+      if (saving) await saving;
+      const data = await api("house");
+      resetWorkspace(data, "2BHK test house");
+      toast("Click Interior to add your own furniture.");
+    });
+  };
   for (const op of ["new", "rename", "copyProject"])
     $(op).onclick = () => {
       const initial = {
@@ -545,7 +906,7 @@ function projectMenu() {
             if (saving) await saving;
             const data =
               op === "new"
-                ? await api("sample")
+                ? await api("blank")
                 : { project: clone(p), vastu: analysis };
             if (op === "new") {
               data.project.items = [];
@@ -588,13 +949,10 @@ function projectMenu() {
       if (!file) return;
       dialog.close();
       run(async () => {
-        if (file.size > 2000000) throw Error("The project exceeds 2 MB.");
+        if (file.size > 10000000) throw Error("The project exceeds 10 MB.");
         const data = await api("validate", JSON.parse(await file.text()));
         if (dirty && !(await persist())) return;
-        id = null;
-        undo = [];
-        redo = [];
-        accept(data, false);
+        resetWorkspace(data, "Imported project");
         await persist(true);
       });
       $("import").value = "";
@@ -614,8 +972,7 @@ function projectMenu() {
       undo = [];
       redo = [];
       dirty = false;
-      accept(await api("sample"), false);
-      saved("Sample project");
+      resetWorkspace(await api("blank"), "New project");
     });
   };
 }
@@ -632,6 +989,7 @@ function exportMenu() {
     "Furnished PNG",
     "Furnished PDF",
     "Editable JSON",
+    "Vector SVG",
   ];
   modal(
     "Export project",
@@ -651,6 +1009,15 @@ function exportMenu() {
       ($("out" + k).onclick = () => {
         dialog.close();
         run(async () => {
+          if (k === 5) {
+            const { svg } = await vector(p, true);
+            const url = URL.createObjectURL(
+              new Blob([svg], { type: "image/svg+xml" }),
+            );
+            download(url, p.name + ".svg");
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            return;
+          }
           if (k === 4) {
             const url = URL.createObjectURL(
               new Blob([JSON.stringify(p, null, 2)], {
@@ -661,9 +1028,12 @@ function exportMenu() {
             setTimeout(() => URL.revokeObjectURL(url), 5000);
             return;
           }
-          if (k >= 2 && !p.items.length)
+          if (k >= 2 && !p.items.length && !p.drawing.length && !p.underlay)
             throw Error("Generate interiors or place an object first.");
-          const data = snapshot(p, k >= 2);
+          const data =
+            p.free || p.drawing.length
+              ? await rasterize(p, k >= 2)
+              : snapshot(p, k >= 2);
           const title = p.name + " - " + name.split(" ")[0];
           if (k % 2) {
             const { jsPDF } = window.jspdf;
@@ -707,8 +1077,10 @@ function send(text) {
           project: p,
           text,
           selected: view.selected,
+          element: view.arch,
         });
         const action = result.action;
+        if (!p.free) view.cad = false;
         if (action === "undo") {
           if (!undo.length)
             throw Error("There are no earlier changes in this session.");
@@ -730,8 +1102,28 @@ function send(text) {
             "face_tv",
             "furnish",
           ].includes(action)
-        )
+        ) {
           view.interior = true;
+          view.arch = null;
+        }
+        if (
+          [
+            "resize",
+            "exchange",
+            "opening",
+            "wall",
+            "orient",
+            "move_room",
+            "generate",
+            "add_bath",
+            "add_window",
+            "kitchen_se",
+          ].includes(action)
+        ) {
+          view.interior = false;
+          view.selected = null;
+          if (result.selection) view.arch = result.selection;
+        }
         const changed = JSON.stringify(p) !== JSON.stringify(result.project);
         result.project.chat = [
           ...lines,

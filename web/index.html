@@ -4,9 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Planora AI • Floor plan studio</title>
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem("planora-theme") || "light";
+    </script>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/dist/tailwind.css" />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/editor.css" />
+    <link rel="stylesheet" href="/draft.css" />
     <script defer src="/dist/lucide.min.js"></script>
     <script defer src="/dist/konva.min.js"></script>
     <script defer src="/dist/jspdf.umd.min.js"></script>
@@ -21,7 +27,7 @@
         >
         <i class="divider"></i>
         <button id="projectMenu" title="Project menu">
-          <span id="name" class="truncate">Maple Residence</span
+          <span id="name" class="truncate">Untitled residence</span
           ><i data-lucide="chevron-down"></i>
         </button>
       </div>
@@ -29,6 +35,7 @@
         <button id="blue" class="active">
           <i data-lucide="drafting-compass"></i>Blueprint
         </button>
+        <button id="cad"><i data-lucide="pencil-ruler"></i>Draw</button>
         <button id="inside"><i data-lucide="armchair"></i>Interior</button>
       </nav>
       <div class="flex items-center gap-1">
@@ -39,6 +46,9 @@
           <i data-lucide="redo-2"></i>
         </button>
         <i class="divider mx-2"></i>
+        <button id="theme" title="Switch theme">
+          <i data-lucide="moon"></i>
+        </button>
         <button id="settings" title="Settings">
           <i data-lucide="settings-2"></i>
         </button>
@@ -66,6 +76,54 @@
       </aside>
       <section id="workspace" class="flex-1 min-w-0 relative overflow-hidden">
         <div id="stage" aria-label="Interactive architectural floor plan"></div>
+        <svg
+          id="draft"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-label="Drawing editor"
+        >
+          <g id="world">
+            <rect
+              id="paper"
+              fill="none"
+              stroke="#978acf"
+              stroke-width="24"
+              stroke-dasharray="85 65"
+            />
+            <image id="sheet" preserveAspectRatio="none" />
+            <g id="objects"></g>
+            <g id="handles"></g>
+          </g>
+        </svg>
+        <button
+          class="floating"
+          id="north"
+          title="Compass and orientation"
+          aria-label="Change orientation"
+        >
+          <span>N</span><span>E</span><span>S</span><span>W</span>
+          <svg viewBox="0 0 32 32">
+            <path fill="#7650e8" d="M16 1 24 29 16 23 8 29Z" />
+            <path fill="#b8a1ff" d="M16 1V23L8 29Z" />
+          </svg>
+        </button>
+        <section id="start" hidden>
+          <div class="startmark"><i data-lucide="drafting-compass"></i></div>
+          <h1>Start a floor plan</h1>
+          <p>
+            Enter your plot size and choose a room layout, or bring in a
+            drawing.
+          </p>
+          <button class="primary" id="begin">
+            <i data-lucide="sliders-horizontal"></i>Set dimensions
+          </button>
+          <button class="outlineBtn" id="bring">
+            <i data-lucide="file-up"></i>Import plan
+          </button>
+          <div class="flex justify-center">
+            <button id="beginDraw">Draw by hand</button
+            ><button id="resume">Open saved</button>
+          </div>
+        </section>
         <div class="toptools absolute flex items-center">
           <button id="showLeft" class="floating" title="Plan settings">
             <i data-lucide="panel-left-open"></i>
@@ -123,6 +181,7 @@
             </button>
           </div>
         </div>
+        <div id="gestureTip" hidden></div>
         <div id="loading"><span></span>Preparing your workspace…</div>
       </section>
       <aside id="right">
@@ -171,6 +230,12 @@
     <dialog><div id="dialogBody"></div></dialog>
     <div role="status" id="toast" hidden></div>
     <input type="file" id="import" accept=".json" hidden />
+    <input
+      type="file"
+      id="upload"
+      accept=".png,.jpg,.jpeg,.svg,.pdf,.dxf,.dwg"
+      hidden
+    />
     <script type="module" src="/studio.js"></script>
   </body>
 </html>

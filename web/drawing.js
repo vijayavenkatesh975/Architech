@@ -2,6 +2,7 @@ import {
   view,
   add,
   layers,
+  factors,
   stage,
   length,
   area,
@@ -10,9 +11,10 @@ import {
   position,
   $,
 } from "./canvas.js";
+import { highlight, bearings } from "./architecture.js";
 const images = {},
   textures = {};
-const ink = "#203651",
+let ink = "#203651",
   blue = "#43648b",
   glass = "#297ad1",
   violet = "#7454ed";
@@ -214,12 +216,9 @@ function opening(o, c) {
     if (kind === "entry")
       add(5, "Line", {
         points: [
-          x + s / 2,
-          y + 155,
-          x + s / 2 - 107,
-          y + 345,
-          x + s / 2 + 107,
-          y + 345,
+          ...map(s / 2, -d * 155),
+          ...map(s / 2 - 107, -d * 345),
+          ...map(s / 2 + 107, -d * 345),
         ],
         closed: true,
         fill: ink,
@@ -250,9 +249,14 @@ function dimensions(p, u, exporting) {
   }
   dimension(p, 0, w, h + m + size * 1.3, false, size * 1.07, true);
   dimension(p, 0, h, w + m + size * 1.3, true, size * 1.07, true);
-  let cx = w + size * 1.87,
+  if (!exporting) {
+    view.north = null;
+    return;
+  }
+  let cx = w + size * (facing === "East" ? 1.23 : 1.75),
     cy = -size * 3.14;
-  const a = { South: 0, West: -90, North: 180, East: 90 }[facing];
+  const a = 180 - 45 * bearings.indexOf(facing);
+  view.north = { x: cx, y: cy, radius: size * 1.55 };
   const compass = add(5, "Group", { x: cx, y: cy, rotation: a });
   compass.add(
     new Konva.Circle({ radius: size * 1.36, stroke: blue, strokeWidth: 13 }),
@@ -331,7 +335,7 @@ function roomLabel(p, r, u) {
   for (const interior of [false, true]) {
     const style = {
       name: interior ? "interior" : "blueprint",
-      stroke: interior ? "#f9f4ecd6" : "#ffffffec",
+      stroke: interior ? "#f9f4ecd6" : dark ? "#202b40ec" : "#ffffffec",
       strokeWidth: size * 0.28,
       fillAfterStrokeEnabled: true,
       lineJoin: "round",
@@ -351,8 +355,11 @@ function roomLabel(p, r, u) {
     );
   }
 }
-let current, callbacks, transformer;
+let current, callbacks, transformer, dark;
 export function draw(p, events, exporting = false) {
+  dark = view.dark && !exporting;
+  ink = dark ? "#dce6ff" : "#203651";
+  blue = dark ? "#aec6f5" : "#43648b";
   current = p;
   callbacks = events;
   for (const g of layers.slice(1)) g.destroyChildren();
@@ -365,7 +372,7 @@ export function draw(p, events, exporting = false) {
     for (const interior of [true, false]) {
       const floor = add(1, "Rect", {
         ...common,
-        fill: "#fff",
+        fill: dark ? "#202b40" : "#fff",
         name: interior ? "interior" : "blueprint",
         ...(interior
           ? {
@@ -375,14 +382,14 @@ export function draw(p, events, exporting = false) {
             }
           : {}),
       });
-      floor.on("click tap", () => !view.pan && events.room(r));
+      floor.on("click tap", () => view.interior && !view.pan && events.room(r));
     }
     architecturalDetails(r, c);
     roomLabel(p, r, u);
   }
   for (const w of p.plan.walls) wall(p, w);
   for (const o of p.plan.openings) opening(o, c);
-  dimensions(p, u, exporting);
+  if (!p.free) dimensions(p, u, exporting);
   transformer = add(6, "Transformer", {
     rotateAnchorOffset: 25,
     anchorSize: 8,
@@ -395,7 +402,8 @@ export function draw(p, events, exporting = false) {
     rotationSnapTolerance: 4,
   });
   for (const i of p.items) object(i, p, events);
-  if (view.selected) selectItem(view.selected);
+  if (view.selected && view.interior) selectItem(view.selected);
+  if (!exporting) highlight(p);
   mode(view.interior);
   layers[5].visible(view.dimensions);
   position();
@@ -419,6 +427,7 @@ function object(i, p, events) {
     ...img,
     name: "blueprint",
     image: images[i.asset + "-line"],
+    opacity: dark ? 0.48 : 1,
     listening: false,
   });
   const node = add(4, "Group", { ...attrs, id: i.id, draggable: true });
@@ -492,6 +501,20 @@ function object(i, p, events) {
         stroke: "#df4552",
         strokeWidth: 45,
       });
+  });
+  node.on("dragmove transform", () => {
+    if (view.selected !== i.id) return;
+    const values = {
+      ix: node.x(),
+      iy: node.y(),
+      iw: i.w * Math.abs(node.scaleX()),
+      ih: i.h * Math.abs(node.scaleY()),
+    };
+    for (const [id, mm] of Object.entries(values)) {
+      if ($(id)) $(id).value = +(mm / factors[p.unit]).toFixed(3);
+    }
+    if ($("angle"))
+      $("angle").value = +(((node.rotation() % 360) + 360) % 360).toFixed(2);
   });
   node.on("dragend transformend", () => {
     layers[7].destroyChildren();

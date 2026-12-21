@@ -13,10 +13,13 @@ def test_units():
 
 def test_facing():
     for i, face in enumerate(["North", "East", "South", "West"]):
-        c, p, r = solve(Config(facing=face))
+        c, _p, r = solve(Config(facing=face))
         assert direction(c, c.w / 2, c.h) == i * 2
-        assert r["rules"][0]["ok"] == (i < 2)
-        assert solve(Config(facing=face, vastu="optimize"))[2]["score"] >= r["score"]
+        assert r["rules"] == [] and r["score"] is None
+        assert r["positions"]["entry"] == face
+        assert (
+            solve(Config(facing=face, preferences={"entry": face}))[2]["score"] == 100
+        )
 
 
 def test_constraints():
@@ -25,8 +28,12 @@ def test_constraints():
         check_locks(Project(config=c, plan=p), Config())
     with pytest.raises(ValueError, match="setbacks"):
         solve(Config(setback=100))
-    with pytest.raises(ValueError, match="preference"):
-        solve(Config(vastu="strict", facing="West"))
+    # Imported legacy enforcement must never override a manual preference.
+    cfg, plan, manual = solve(
+        Config(vastu="strict", facing="West", preferences={"entry": "East"})
+    )
+    assert cfg.vastu == "off" and manual["score"] == 0
+    assert plan == solve(Config(facing="West"))[1]
 
 
 def test_errors():

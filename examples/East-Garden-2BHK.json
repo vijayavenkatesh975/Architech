@@ -1,0 +1,555 @@
+{
+  "unplaced": [],
+  "items": [],
+  "finishes": {},
+  "wallColor": "#373331",
+  "version": 1,
+  "name": "East Garden · 2BHK house",
+  "unit": "ft",
+  "config": {
+    "plotW": 15240,
+    "plotH": 12192,
+    "w": 12192,
+    "h": 9144,
+    "setback": 1524,
+    "facing": "East",
+    "road": "East",
+    "building": "House",
+    "floors": 1,
+    "flats": 1,
+    "bhk": 2,
+    "wall": 140,
+    "door": 850,
+    "window": 1500,
+    "attached": true,
+    "pooja": true,
+    "utility": false,
+    "balcony": true,
+    "stairs": false,
+    "lift": false,
+    "parking": false,
+    "mirror": false,
+    "reverse": false,
+    "wallLocks": {},
+    "entrance": "East",
+    "preferences": {},
+    "partition": {},
+    "cuts": {},
+    "vastu": "off",
+    "sizes": {},
+    "extraWindows": []
+  },
+  "plan": {
+    "rooms": [
+      {
+        "id": "attached",
+        "name": "En suite",
+        "kind": "attached",
+        "x": 0,
+        "y": 0,
+        "w": 1456,
+        "h": 4813
+      },
+      {
+        "id": "master",
+        "name": "Master bedroom",
+        "kind": "master",
+        "x": 1456,
+        "y": 0,
+        "w": 3288,
+        "h": 4813
+      },
+      {
+        "id": "bed",
+        "name": "Bedroom 2",
+        "kind": "bed",
+        "x": 0,
+        "y": 4813,
+        "w": 4744,
+        "h": 4331
+      },
+      {
+        "id": "dining",
+        "name": "Dining",
+        "kind": "dining",
+        "x": 4744,
+        "y": 0,
+        "w": 4270,
+        "h": 3850
+      },
+      {
+        "id": "living",
+        "name": "Living room",
+        "kind": "living",
+        "x": 4744,
+        "y": 3850,
+        "w": 4270,
+        "h": 5294
+      },
+      {
+        "id": "kitchen",
+        "name": "Kitchen",
+        "kind": "kitchen",
+        "x": 9014,
+        "y": 0,
+        "w": 3178,
+        "h": 3565
+      },
+      {
+        "id": "bath",
+        "name": "Bathroom",
+        "kind": "bath",
+        "x": 9014,
+        "y": 3565,
+        "w": 3178,
+        "h": 2118
+      },
+      {
+        "id": "pooja",
+        "name": "Pooja",
+        "kind": "pooja",
+        "x": 9014,
+        "y": 5683,
+        "w": 3178,
+        "h": 1601
+      },
+      {
+        "id": "balcony",
+        "name": "Balcony",
+        "kind": "balcony",
+        "x": 9014,
+        "y": 7284,
+        "w": 3178,
+        "h": 1860
+      }
+    ],
+    "walls": [
+      {
+        "id": "w0",
+        "x": 0,
+        "y": 0,
+        "vertical": true,
+        "span": 4813,
+        "a": "attached",
+        "b": null
+      },
+      {
+        "id": "w1",
+        "x": 0,
+        "y": 0,
+        "vertical": false,
+        "span": 1456,
+        "a": "attached",
+        "b": null
+      },
+      {
+        "id": "w2",
+        "x": 1456,
+        "y": 0,
+        "vertical": false,
+        "span": 3288,
+        "a": "master",
+        "b": null
+      },
+      {
+        "id": "w3",
+        "x": 0,
+        "y": 4813,
+        "vertical": true,
+        "span": 4331,
+        "a": "bed",
+        "b": null
+      },
+      {
+        "id": "w4",
+        "x": 0,
+        "y": 9144,
+        "vertical": false,
+        "span": 4744,
+        "a": "bed",
+        "b": null
+      },
+      {
+        "id": "w5",
+        "x": 4744,
+        "y": 0,
+        "vertical": false,
+        "span": 4270,
+        "a": "dining",
+        "b": null
+      },
+      {
+        "id": "w6",
+        "x": 4744,
+        "y": 9144,
+        "vertical": false,
+        "span": 4270,
+        "a": "living",
+        "b": null
+      },
+      {
+        "id": "w7",
+        "x": 9014,
+        "y": 0,
+        "vertical": false,
+        "span": 3178,
+        "a": "kitchen",
+        "b": null
+      },
+      {
+        "id": "w8",
+        "x": 12192,
+        "y": 0,
+        "vertical": true,
+        "span": 3565,
+        "a": "kitchen",
+        "b": null
+      },
+      {
+        "id": "w9",
+        "x": 12192,
+        "y": 3565,
+        "vertical": true,
+        "span": 2118,
+        "a": "bath",
+        "b": null
+      },
+      {
+        "id": "w10",
+        "x": 12192,
+        "y": 5683,
+        "vertical": true,
+        "span": 1601,
+        "a": "pooja",
+        "b": null
+      },
+      {
+        "id": "w11",
+        "x": 12192,
+        "y": 7284,
+        "vertical": true,
+        "span": 1860,
+        "a": "balcony",
+        "b": null
+      },
+      {
+        "id": "w12",
+        "x": 9014,
+        "y": 9144,
+        "vertical": false,
+        "span": 3178,
+        "a": "balcony",
+        "b": null
+      },
+      {
+        "id": "w13",
+        "x": 1456,
+        "y": 0,
+        "vertical": true,
+        "span": 4813,
+        "a": "attached",
+        "b": "master"
+      },
+      {
+        "id": "w14",
+        "x": 0,
+        "y": 4813,
+        "vertical": false,
+        "span": 1456,
+        "a": "attached",
+        "b": "bed"
+      },
+      {
+        "id": "w15",
+        "x": 1456,
+        "y": 4813,
+        "vertical": false,
+        "span": 3288,
+        "a": "master",
+        "b": "bed"
+      },
+      {
+        "id": "w16",
+        "x": 4744,
+        "y": 0,
+        "vertical": true,
+        "span": 3850,
+        "a": "master",
+        "b": "dining"
+      },
+      {
+        "id": "w17",
+        "x": 4744,
+        "y": 3850,
+        "vertical": true,
+        "span": 963,
+        "a": "master",
+        "b": "living"
+      },
+      {
+        "id": "w18",
+        "x": 4744,
+        "y": 4813,
+        "vertical": true,
+        "span": 4331,
+        "a": "bed",
+        "b": "living"
+      },
+      {
+        "id": "w19",
+        "x": 4744,
+        "y": 3850,
+        "vertical": false,
+        "span": 4270,
+        "a": "dining",
+        "b": "living"
+      },
+      {
+        "id": "w20",
+        "x": 9014,
+        "y": 0,
+        "vertical": true,
+        "span": 3565,
+        "a": "dining",
+        "b": "kitchen"
+      },
+      {
+        "id": "w21",
+        "x": 9014,
+        "y": 3565,
+        "vertical": true,
+        "span": 285,
+        "a": "dining",
+        "b": "bath"
+      },
+      {
+        "id": "w22",
+        "x": 9014,
+        "y": 3850,
+        "vertical": true,
+        "span": 1833,
+        "a": "living",
+        "b": "bath"
+      },
+      {
+        "id": "w23",
+        "x": 9014,
+        "y": 5683,
+        "vertical": true,
+        "span": 1601,
+        "a": "living",
+        "b": "pooja"
+      },
+      {
+        "id": "w24",
+        "x": 9014,
+        "y": 7284,
+        "vertical": true,
+        "span": 1860,
+        "a": "living",
+        "b": "balcony"
+      },
+      {
+        "id": "w25",
+        "x": 9014,
+        "y": 3565,
+        "vertical": false,
+        "span": 3178,
+        "a": "kitchen",
+        "b": "bath"
+      },
+      {
+        "id": "w26",
+        "x": 9014,
+        "y": 5683,
+        "vertical": false,
+        "span": 3178,
+        "a": "bath",
+        "b": "pooja"
+      },
+      {
+        "id": "w27",
+        "x": 9014,
+        "y": 7284,
+        "vertical": false,
+        "span": 3178,
+        "a": "pooja",
+        "b": "balcony"
+      }
+    ],
+    "openings": [
+      {
+        "id": "o0",
+        "x": 2350,
+        "y": 0,
+        "vertical": false,
+        "span": 1500,
+        "a": "master",
+        "b": null,
+        "kind": "window",
+        "wall": "w2",
+        "side": 1
+      },
+      {
+        "id": "o1",
+        "x": 0,
+        "y": 6228,
+        "vertical": true,
+        "span": 1500,
+        "a": "bed",
+        "b": null,
+        "kind": "window",
+        "wall": "w3",
+        "side": 1
+      },
+      {
+        "id": "o2",
+        "x": 6129,
+        "y": 0,
+        "vertical": false,
+        "span": 1500,
+        "a": "dining",
+        "b": null,
+        "kind": "window",
+        "wall": "w5",
+        "side": 1
+      },
+      {
+        "id": "o3",
+        "x": 6379,
+        "y": 9144,
+        "vertical": false,
+        "span": 1000,
+        "a": "living",
+        "b": null,
+        "kind": "entry",
+        "wall": "w6",
+        "side": -1
+      },
+      {
+        "id": "o4",
+        "x": 12192,
+        "y": 1032,
+        "vertical": true,
+        "span": 1500,
+        "a": "kitchen",
+        "b": null,
+        "kind": "window",
+        "wall": "w8",
+        "side": -1
+      },
+      {
+        "id": "o5",
+        "x": 12192,
+        "y": 4174,
+        "vertical": true,
+        "span": 900,
+        "a": "bath",
+        "b": null,
+        "kind": "window",
+        "wall": "w9",
+        "side": -1
+      },
+      {
+        "id": "o6",
+        "x": 5044,
+        "y": 3850,
+        "vertical": false,
+        "span": 3670,
+        "a": "dining",
+        "b": "living",
+        "kind": "passage",
+        "wall": "w19",
+        "side": -1
+      },
+      {
+        "id": "o7",
+        "x": 4744,
+        "y": 5173,
+        "vertical": true,
+        "span": 850,
+        "a": "bed",
+        "b": "living",
+        "kind": "door",
+        "wall": "w18",
+        "side": -1
+      },
+      {
+        "id": "o8",
+        "x": 4744,
+        "y": 2640,
+        "vertical": true,
+        "span": 850,
+        "a": "master",
+        "b": "dining",
+        "kind": "door",
+        "wall": "w16",
+        "side": -1
+      },
+      {
+        "id": "o9",
+        "x": 9014,
+        "y": 2355,
+        "vertical": true,
+        "span": 850,
+        "a": "dining",
+        "b": "kitchen",
+        "kind": "door",
+        "wall": "w20",
+        "side": 1
+      },
+      {
+        "id": "o10",
+        "x": 9014,
+        "y": 7644,
+        "vertical": true,
+        "span": 850,
+        "a": "living",
+        "b": "balcony",
+        "kind": "door",
+        "wall": "w24",
+        "side": 1
+      },
+      {
+        "id": "o11",
+        "x": 9014,
+        "y": 4210,
+        "vertical": true,
+        "span": 850,
+        "a": "living",
+        "b": "bath",
+        "kind": "door",
+        "wall": "w22",
+        "side": 1
+      },
+      {
+        "id": "o12",
+        "x": 9014,
+        "y": 6043,
+        "vertical": true,
+        "span": 850,
+        "a": "living",
+        "b": "pooja",
+        "kind": "door",
+        "wall": "w23",
+        "side": 1
+      },
+      {
+        "id": "o13",
+        "x": 1456,
+        "y": 360,
+        "vertical": true,
+        "span": 850,
+        "a": "attached",
+        "b": "master",
+        "kind": "door",
+        "wall": "w13",
+        "side": -1
+      }
+    ]
+  },
+  "floor": 0,
+  "otherFloors": {},
+  "locked": false,
+  "chat": []
+}

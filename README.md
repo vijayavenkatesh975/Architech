@@ -1,159 +1,186 @@
-# Planora AI
+# Architech · Planora AI
 
-Planora is an educational, two-dimensional floor planning studio. The sample opens a 40 × 30 ft two-bedroom home named **Maple Residence**. Try the Blueprint and Interior tabs, then select the bed or edit a room measurement. The two views share one set of walls and openings.
+[Open the live studio](https://architech-bxcb.onrender.com/) · [Try a detached 2BHK](examples/2BHK-test.md) · [Download a practice drawing](examples/trace-house.svg) · [API explorer](https://architech-bxcb.onrender.com/docs)
 
-**All plans are conceptual. Have a qualified professional verify the design, dimensions, site and applicable regulations before construction.**
+Planora AI is a browser-based floor plan studio for exploring house layouts, furniture placement and parking. Start from measurements, sketch freely, or trace a drawing you already have. The same project holds the plan, furniture, measurements and orientation.
+
+**Save a portable copy.** The live demo uses SQLite on Render Free. Its local data can disappear when the service sleeps, restarts or redeploys. Use **Export → Editable JSON** before leaving. The first visit after inactivity can take a moment. See [Render Free storage](https://render.com/docs/free#ephemeral-filesystem).
+
+![Generated two-bedroom plan with dimensions and plan settings](docs/screenshots/plan.png)
+
+## Try it in five minutes
+
+1. Choose **Set dimensions**. Enter a width of **40 ft** and a length of **30 ft**, select **Independent house** and **2 BHK**, then click **Generate plan**. Alternatively, use the project menu to open the furnished example or the [50 × 40 ft East Garden house](examples/East-Garden-2BHK.json).
+2. Select a room. Pull an edge handle or type a measurement in its properties. Try a wall, door or window. Connected geometry, dimension locks and clearance checks apply in Blueprint. A rejected edit leaves the last valid geometry intact.
+3. Open **Interior**. Drag an item from the library or choose a room and click an item. Use **Generate interiors** for an automatic layout. Inspect any pieces listed in **Unplaced** after a layout change.
+4. Open the compass to set the front, entrance sector or a preferred room direction. The bottom edge is the building front, so a new south-facing project shows north at the top. The eight-direction dial rotates the labels. Vastu comparisons are optional.
+5. Use the project name to rename or reopen a saved project. Export a PNG for sharing, an A3 PDF, a vector SVG or an editable JSON file. **Project menu → Import JSON** restores the complete project.
+
+![Interior mode with an editable furniture selection](docs/screenshots/selected.png)
+
+## Drawing tools
+
+Use **Draw by hand** for an empty sheet or **Draw** to add objects over a connected plan. Set **Drawing size** on a blank sheet. Select a tool and click the canvas, or drag a tile onto the sheet.
+
+| Category | Tools and controls |
+| --- | --- |
+| Structure | Rooms, walls, partitions, openings, balconies, lifts and stairs |
+| Interiors | Beds, sofas, dining tables, storage, kitchen fixtures, bathroom equipment and decor |
+| Site | Parking areas, driveways, entry and exit paths, cars, bikes and scooters |
+| Annotations | Text, editable dimensions and two-point measurement |
+| View | Wheel zoom, pan, fit, dot grid, grid snap, alignment guides, layer visibility and light or dark theme |
+| Properties | Centre coordinates, width, depth, rotation, room type, colour and object lock |
+
+**Connected and independent editing.** In Blueprint, moving shared walls keeps rooms joined. In Draw, **Edit generated shapes** converts the generated floors into independent objects for arbitrary rotation, duplication, swapping and deletion. Undo restores the conversion during the session. Export JSON beforehand to keep both versions. The independent version uses overlap and sheet-boundary warnings. It does not regenerate shared walls, retain surface textures or accept assistant edits. Labels and objects are separate from the original imported pixels.
+
+Select two objects with Shift-click and use **Swap positions**. On touch screens, enable **Select multiple** under **Layers & units**. Use the object list to reach shapes beneath furniture. Layer switches affect independent objects and the imported background. Hidden objects still occupy space during automatic placement.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl/Cmd + S, Z, Shift + Z | Save, undo, redo |
+| V, H, F | Select, pan, fit |
+| Ctrl/Cmd + D, Delete | Duplicate or delete a selection |
+| Ctrl/Cmd + A, R, arrow keys | In Draw, select all visible objects, rotate 90° or nudge |
+| Esc | Cancel the current tool or selection |
+
+### Import and correct an existing plan
+
+1. Choose **Import plan** or **Project menu → Import drawing**. Try [trace-house.svg](examples/trace-house.svg). Download the raw file from GitHub.
+2. The original view becomes a fixed background. Review the suggested walls, doorways, windows and rectangular rooms. Select a suggestion to move, resize, reclassify or delete it. Draw missing boundaries and assign the correct **Room type**.
+3. Choose **Calibrate scale**. Click the ends of a known distance and enter its real length in the displayed unit. In the example the upper outside wall spans **10 m** between the corner centrelines. Calibrate before decorating because scale changes resize all drawing objects.
+4. In **Manual interior**, drag items into place. **Automatic interior** prompts for scale when needed. **Auto interiors** fills marked rooms and **Furnish room** limits placement to the selected room. Existing furniture, walls, openings and marked paths constrain the search. Review the result and adjust each piece as needed.
+
+![Imported plan after calibration and automatic furnishing](docs/screenshots/imported.png)
+
+| Input | What to expect |
+| --- | --- |
+| PNG, JPG, JPEG | Flat image up to 16 megapixels. Use a cropped, high-contrast scan. Room types are estimates without text recognition. |
+| PDF | First page of an unlocked drawing. Embedded text can help identify rooms and dimension labels. |
+| SVG | Self-contained linework up to 2 MB. Expand references, inline styles and remove scripts, filters and embedded images. |
+| DXF | ASCII model space with lines, polylines, circles, arcs and basic text. Drawing units can supply an initial scale. Explode blocks first. |
+| DWG | Open in AutoCAD or ODA File Converter and export an ASCII DXF such as 2013. Another option is printing a single floor to PDF. Direct DWG parsing is unavailable. |
+| Project JSON | Up to 10 MB. Restores editable objects, floors, materials, conversation and any drawing preview. |
+
+Drawing uploads are limited to 8 MB. Previews are rendered at up to 1,600 pixels on the long side. Detection uses line runs, gaps and enclosed regions, and works best for straight, axis-aligned walls. Curves, dense annotations, open plans and skewed scans can produce missing or incorrect suggestions. Dimensions derived from an uncalibrated preview are estimates. There is no OCR for raster text. SVG exports contain vector geometry and embedded images where necessary. Keep the source drawing and the JSON file for future edits.
+
+### Parking demo
+
+Create a **54 × 44 ft** drawing, then choose **Site & parking → Parking**. Place the area near the centre. Select the vehicle type and **Arrange parking**. The default area fits three car bays. Each vehicle and the access aisle can be moved or resized.
+
+![Three generated parking spaces with a separate access aisle](docs/screenshots/parking.png)
+
+The demonstration uses a 1.85 × 4.6 m car, a 2.6 × 5.3 m bay and a 6 m aisle. Bikes and scooters use smaller templates. The planner checks obstructions and reserves access space. It does not simulate steering paths, verify street access or certify local building regulations. Have a qualified professional review any plan before construction.
 
 ## Run locally
 
-Use Python 3.12 or newer. The source archive includes the compiled frontend. A fresh checkout without `web/dist` also needs Node.js and npm. Run every command from the folder containing this README.
+Use Python 3.11 or newer, Node.js 20 or newer, npm and Git. Run all commands from the repository directory. The first run creates a local SQLite database.
 
-### Windows and VS Code
-
-1. Open the folder in VS Code. Install the Python extension if needed. Open a PowerShell terminal.
-2. Create the environment and install the Python packages.
+### Windows PowerShell
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-3. In the command palette, choose **Python → Select Interpreter** and select `.venv\Scripts\python.exe`. The commands here use the full path so activation is optional.
-4. For a source checkout or after changing frontend dependencies or Tailwind classes, build the frontend.
-
-```powershell
-npm ci
+git clone https://github.com/vijayavenkatesh975/Architech.git
+Set-Location Architech
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm ci --include=dev
 npm run build
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --reload-dir app --port 8126
 ```
 
-5. Start the application.
-
-```powershell
-.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8125
-```
-
-Open [the studio](http://127.0.0.1:8125/). API documentation is at [Swagger UI](http://127.0.0.1:8125/docs). Stop the server with Ctrl+C. For development, append `--reload`. If 8125 is occupied, choose another port. Keep the host name consistent because project access uses a host-specific cookie.
-
-### macOS and Linux
+### macOS or Linux
 
 ```sh
+git clone https://github.com/vijayavenkatesh975/Architech.git
+cd Architech
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-npm ci
+npm ci --include=dev
 npm run build
-.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8125
+.venv/bin/python -m uvicorn app.main:app --reload --reload-dir app --port 8126
 ```
 
-The default database is a local SQLite file called `planora.db`. Without a Gemini key the assistant is explicitly labelled **Local commands**. Both are suitable for a classroom demo. All frontend fonts, icons, JavaScript libraries and furniture are served locally.
+Open [localhost on port 8126](http://127.0.0.1:8126/) and press Ctrl+C in the terminal to stop. For an existing checkout, skip cloning and start from that project's directory. A missing `web/dist` usually means the npm build has not run.
 
-## PostgreSQL
+### Configuration and assistant
 
-Use a PostgreSQL database for persistent hosted projects. Create a database and a role with permission to create its tables. Copy `.env.example` to `.env` beside the README and set the following value with your connection details.
+No account or API key is required for local commands. On a generated plan, try “Make this a 3 BHK”, “Change flooring to marble” or “Rotate the sofa 90 degrees”. For conversational edits, copy `.env.example` to `.env` once, add your own Gemini key privately and restart the server. With Gemini enabled, the server sends a reduced project description and recent messages to the model. Use non-sensitive demonstration plans.
 
-```dotenv
-DATABASE_URL=postgresql+psycopg://planora:password@localhost:5432/planora
-```
-
-A standard `postgresql://` URL is accepted as well. Percent-encode special characters in credentials. Restart the server after changing the environment. Check [API status](http://127.0.0.1:8125/api/status) for the selected database dialect.
-
-FastAPI creates missing tables on startup. To provision a fresh PostgreSQL database manually, run the baseline migration with a role that owns it.
-
-```sh
-psql -U planora -d planora -v ON_ERROR_STOP=1 -f migrations/001_initial.sql
-```
-
-The baseline is idempotent. Apply any future numbered SQL files in order before starting a new release. Switching databases does not copy old projects. Export and import the editable JSON to transfer a design.
-
-- **users** stores an anonymous workspace ID and creation time. A random HTTP-only same-site cookie identifies this browser. Clearing it loses access through the UI. Keep portable JSON copies. There is no password login or cross-device recovery.
-- **projects** stores owner ID, revision, update time and the validated project document. The PostgreSQL column uses JSONB. Conflicting updates return HTTP 409.
-- **snapshots** keeps the preceding 25 saved revisions per project. Undo and redo use a separate in-memory session history with up to 45 edits. The UI has no snapshot browser.
-
-## Gemini
-
-1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Restrict it to the intended application and configure a usage limit for your account.
-2. Set `GEMINI_API_KEY` in the server environment or local `.env`. Set `GEMINI_MODEL` to a [supported Gemini model](https://ai.google.dev/gemini-api/docs/models) available to your account. The example uses `gemini-3.8-flash`. Restart the server.
-3. Check that the composer says **Gemini**. Ask a design question, then try **Increase the master bedroom width to 14 feet**. If the provider rejects a request, check the model name, key, access and quota. The application won't simulate a model reply.
-
-The backend calls [generateContent](https://ai.google.dev/api/generate-content) with a structured JSON schema. Enabled Gemini requests transmit the project, furniture, most recent eight chat entries, selection, catalog names and prompt to Google. Avoid entering private details. Keep the API key out of the browser, exported documents and version control. If a key is configured, restrict access to the demo before exposing it online. A public unrestricted instance can consume the server's API quota.
-
-A model may return a conversational answer or a single typed operation. Pydantic rejects unknown actions and additional fields. The server looks up IDs, applies the command to a copy supplied in the request and validates the resulting architecture and furniture. It discards failed changes. A model cannot submit wall polygons. Local commands use a deterministic parser and the same executor. General conversation requires Gemini.
-
-## Working in the editor
-
-- **Project menu** opens when you click the name beside the logo. Create a new unfurnished project, rename, open, duplicate, delete, import JSON or change settings. Save with Ctrl+S. Completed edits autosave after 1.2 seconds. Form changes take effect when you click **Generate plan**.
-- **Plot and building** accept width first and length second. Changing the plot or uniform setback resets the footprint to the available rectangle. Adjust it under **Footprint & setbacks** to make it smaller. The sample has no setback. Start around 80 × 36 ft when trying two flats. The template requires a shared corridor. Stairs are included automatically on multi-storey buildings.
-- **Measurements** use integer millimetres internally. Input fields use decimal feet, inches, metres or centimetres. For 12 ft 6 in enter 12.5 ft or 150 in. Imperial drawing labels round to the nearest inch. Wall thickness and opening sizes are entered in mm. Room spans reference wall centrelines. The area badge gives gross footprint per storey.
-- **Rooms** can be selected on the blueprint or in the room list. Set a width or length and click Generate plan. Edited spans constrain shared rows or columns. Lock a value to protect it from a later change. Apply an unlock before changing that locked value. Reset measurements clears explicit room sizes and extra windows. Mirror and swap zones adjust arrangements within the templates.
-- **Orientation** uses the lower edge as the front facade. The north pointer rotates according to the selected building facing. Road direction is stored separately and shown in the Vastu report. It does not route a driveway. Vastu is a traditional preference. Off, score, optimize and strict modes respectively skip, assess, compare or require the configured preferences. A score of 100% can be impossible for a given footprint.
-- **Generate interiors** approves furnishing for the current floor. The sample already includes a furniture arrangement. Regeneration replaces that arrangement. Generate plan may refit furniture on all edited storeys when the geometry changes. Undo reverses a refit. Changing tabs alone preserves every position.
-- **Furniture** can be dragged between rooms, resized with handles, rotated freely or by 90°, flipped, tinted, replaced, duplicated, moved in the layer stack and removed. The inspector uses centre coordinates measured right and down from the building's upper left. A failed clearance check restores the previous object. Use the placement-room selector and click a library tile to add a piece. Choose Auto to let the server find a room. Wall snapping is in the interior panel. The magnet toggles a 100 mm grid snap. The visual dot grid adapts to zoom.
-- **Floor selector** switches between storeys. A new storey copies the current interior the first time you visit it. Each then has independent furniture and finishes. All storeys share the same walls. An upper-floor bay above a parking space is labelled as terrace.
-- **Navigation** uses mouse wheel or +/− to zoom, H to pan, V to select, F to fit, Ctrl+Z and Ctrl+Y to undo and redo, Ctrl+D to duplicate and Delete to remove. Use the padlock to protect the architecture. Open the collapsed sidebars on smaller screens.
-- **Export** writes the current floor as a clean PNG or A3 PDF in either mode. Export includes dimensions, labels, the north pointer and a conceptual-design notice regardless of editor visibility. PDF output contains a raster image. Editable JSON includes all storeys, settings and up to 100 chat entries. Use the project menu to reimport it.
-
-### Example local commands
-
-- Generate a 2BHK house within a 40 × 30 feet plot.
-- Make the kitchen southeast-facing.
-- Add an attached bathroom.
-- Add a window to the master bedroom.
-- Change the flooring to marble.
-- Rotate the master bed by 90 degrees.
-- Make the sofa face the TV.
-- Swap the stove and sink positions.
-- Replace the dining table with a four-seater.
-- Lock the walls.
-- Undo the previous modification.
-
-Name a room or select an object to disambiguate matches. Opposite-wall moves, washer placement between bedroom entrances, rotation, L-shaped platform replacement and other actions can fail for lack of clearance. Try a different room, a smaller item or a manual edit.
-
-## Source map and design
-
-| Path | Responsibility |
+| Variable | Purpose |
 | --- | --- |
-| `app/main.py` | FastAPI endpoints and static studio |
-| `app/schema.py`, `app/units.py` | Versioned document, validation types and unit conversion |
-| `app/geometry.py`, `app/validation.py` | Parametric templates, room constraints, segmented walls, openings and connectivity |
-| `app/vastu.py` | Compass rotation, rule scoring and template search |
-| `app/interiors.py`, `app/floors.py` | Shapely collision checks, furnishing and storey state |
-| `app/assistant.py` | Gemini adapter, local command parser and action executor |
-| `app/db.py`, `migrations/` | SQLAlchemy models, storage, revision checks and PostgreSQL schema |
-| `web/index.html`, `web/style.css`, `web/base.css` | Responsive editor and Tailwind entry point |
-| `web/studio.js`, `web/panel.js` | Project operations, controls, inspector, history and export |
-| `web/canvas.js`, `web/drawing.js` | Eight Konva layers, viewport, SVG symbols, procedural material textures and rendering |
-| `web/assets/`, `scripts/assets.py` | 35 original SVG objects with blueprint variants and physical metadata |
-| `web/sample.json` | Portable furnished example. The studio opens an equivalent sample for new visitors |
-| `tests/` | Unit, API, PostgreSQL and headless browser checks |
+| `DATABASE_URL` | Defaults to `sqlite:///./planora.db` |
+| `GEMINI_API_KEY` | Optional server-side secret. Keep it out of Git, screenshots and the browser. |
+| `GEMINI_MODEL` | Defaults to `gemini-3.5-flash-lite`. Choose a model available to your key. |
+| `SECURE_COOKIES` | Use `false` for local HTTP and `true` for hosted HTTPS. |
 
-The authoritative JSON schema is available at [GET /api/schema](http://127.0.0.1:8125/api/schema). Version 1 contains `config`, `plan`, active-floor `items`, `finishes`, `wallColor`, `floor`, `otherFloors`, `locked`, `unit`, `name` and `chat`. The plan is regenerated from constraints for equality checks when importing or saving. A file with edited raw wall coordinates will be rejected.
+## System architecture
 
-Room templates recursively divide a rectangle along horizontal and vertical axes. The solver reserves fixed sizes and minimum room spans, then distributes available space by weight. Adjacent room boundaries form walls. Openings grow a connected access graph from an entry. Shapely checks intersections, clearances, rotated footprints and connected walking space between door approaches. Sink and stove footprints can sit fully on a platform. The eight Konva layers separate grid, floors, walls, openings, furniture, dimensions, transform controls and warnings. Blueprint symbols are noninteractive outlines of the same items.
+```mermaid
+flowchart LR
+    UI[Browser controls and history] --> K[Konva connected plan]
+    UI --> D[SVG drawing layer]
+    UI --> E[PNG PDF SVG JSON exports]
+    UI <-->|JSON or file upload| A[FastAPI and Pydantic]
+    A --> G[Geometry and Shapely clearances]
+    A --> I[Drawing import and OpenCV]
+    A --> C[Local commands or Gemini]
+    C --> G
+    A --> S[SQLAlchemy and SQLite]
+```
 
-## Tests and maintenance
+The browser stores measurements as integer millimetres and converts the display units on demand. Vanilla JavaScript modules share the project and undo history. Tailwind CSS, custom CSS, Lucide and Konva provide the studio interface. jsPDF creates PDFs. FastAPI validates edits, runs geometry and placement checks, and stores versioned projects scoped to a browser cookie. File readers use Pillow, PDFium, resvg and ezdxf. The theme preference lives in browser storage.
+
+```text
+app/
+  main.py, schema.py, db.py        API, data validation and saved projects
+  geometry.py, editing.py          Connected architectural model
+  interiors.py, layout.py          Furniture and parking clearances
+  plan_import.py                   File readers and detection
+  assistant.py, compass.py         Commands and orientation
+web/
+  index.html, studio.js            Workspace, project history and exports
+  canvas.js, drawing.js            Connected plan rendering
+  architecture.js, panel.js        Selection and property panels
+  draft.js, draft-panel.js         Independent editor and tool library
+  symbols.js, assets/              SVG rendering and original object library
+scripts/                           Frontend assets and packaging
+tests/                             API, geometry and browser tests
+examples/                          Practice drawings and projects
+docs/screenshots/                  Studio screenshots
+render.yaml                        Render Blueprint
+```
+
+## Tests
+
+Run `python -m pytest -q` in the project environment. Browser checks use an isolated SQLite database, a local server on port 8124 and Chrome. Install the optional test dependency with `python -m pip install playwright`. With the virtual environment active and Chrome installed, run these PowerShell commands.
 
 ```powershell
-.venv\Scripts\python.exe -m pytest -q
-.venv\Scripts\python.exe -m pip install playwright
-.venv\Scripts\python.exe tests/browser.py
+python tests/browser.py
+$env:PLANORA_EDITOR_TEST = "1"
+python tests/browser.py
+Remove-Item Env:PLANORA_EDITOR_TEST
+$env:PLANORA_DRAFT_TEST = "1"
+python tests/browser.py
+Remove-Item Env:PLANORA_DRAFT_TEST
 ```
 
-The browser test uses an installed Chrome by default. Set `BROWSER_CHANNEL=msedge` for Edge. It runs an isolated server on 127.0.0.1 port 8124, forces local command mode, uses an ignored SQLite database, and saves screenshots and downloads under `.artifacts/`. Set `PLANORA_EXAMPLES=1` to also export the unmodified sample into `examples/`.
+## Deploy from GitHub to Render
 
-To test PostgreSQL, set `PLANORA_TEST_POSTGRES` to a disposable PostgreSQL database URL and run `python tests/postgres.py` from the environment. This executes the baseline migration, creates an anonymous test user, checks save, read and update, then deletes its test project. The Gemini transport test uses a controlled HTTP response. It needs no live key and cannot confirm model availability.
+The [live service](https://architech-bxcb.onrender.com/) tracks `main`. For a fork, create a Blueprint from [render.yaml](render.yaml) or create a Python Web Service and connect the GitHub repository. Leave the root directory empty. The [Render Blueprint reference](https://render.com/docs/blueprint-spec#autodeploytrigger) describes automatic deploys.
 
-Run `python scripts/assets.py` to rebuild the original SVG library, then restart the server to load its catalog. Run `npm run build` to refresh the browser runtime and licenses. Frontend libraries include Konva, jsPDF, Lucide, Inter and Tailwind CSS. Their license files are copied into `web/dist`.
+| Setting | Value |
+| --- | --- |
+| Branch and auto-deploy | `main` and **On Commit** |
+| Runtime and instance | Python 3, Free |
+| Build command | `pip install -r requirements.txt && npm ci --include=dev && npm run build` |
+| Start command | `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Health check | `/api/status` |
+| Environment | `SECURE_COOKIES=true`. Add the optional Gemini key in Render's Environment page. SQLite works without a separate database. |
 
-## Render deployment
+After deployment, check [service status](https://architech-bxcb.onrender.com/api/status), generate a plan and export a JSON backup. The status endpoint reports whether a key is present. A successful assistant response verifies model access.
 
-1. Put the application source, migration, package lock and `render.yaml` in a private Git repository. Exclude local databases, `.env`, virtual environments and test outputs.
-2. Create a Render Blueprint from the repository. Review the proposed web service, PostgreSQL instance and plan charges before approving. The [Blueprint reference](https://render.com/docs/blueprint-spec) describes the database connection binding.
-3. Configure the server-only Gemini key if desired. Select a model enabled for your account. Use secure cookies over HTTPS. The Blueprint builds frontend assets using npm, installs Python dependencies, binds Uvicorn to the service port, and creates missing tables on startup.
-4. Verify `/api/status`, save a test project, reload it and export JSON. Restrict the audience to the intended demo group. Add authenticated accounts and request limits before operating a public service.
+## Future enhancements
 
-## Scope and limitations
-
-- The supplied brief contained no reference image files. Maple Residence is an original interpretation of the written specification.
-- Supported layouts are rectangular, with one or two flats and up to three storeys. The available arrangements are bounded by the slicing templates. Building type is descriptive. Flat count drives the shared corridor. Room locks, directional preferences and setbacks can make a request infeasible.
-- Furniture uses shaded top-down SVGs and generated material patterns. This is a 2D illustration. Placement uses a finite search and conservative door clearances. A rejection can mean that no tested candidate worked. All clearance rules are simplified design heuristics.
-- Future improvements include free-form partition editing, richer per-storey architecture, account recovery, a revision viewer and additional placement strategies.
-- There are no structural, foundation, reinforcement, BIM, building approval or construction certification functions.
+- OCR and editable polygon rooms for irregular scans.
+- Multi-page import and richer DXF block and dimension support.
+- Vehicle turning-path simulation and site-specific clearance profiles.
+- Optional durable project storage and authenticated collaboration.

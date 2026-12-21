@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700">
+<rect width="1000" height="700" fill="#fff"/>
+<path d="M50 650 V50 H245 M375 50 H950 V650 H530 M450 650 H50 M590 50 V190 M590 270 V470 M590 550 V650 M590 350 H950" fill="none" stroke="#29384d" stroke-width="12"/>
+<path d="M245 47 H375 M245 53 H375" stroke="#799ec4" fill="none" stroke-width="2"/>
+<g font-size="22" font-family="Arial" fill="#475566">
+<text x="245" y="330">Living room</text>
+<text x="705" y="200">Bedroom</text>
+<text x="715" y="495">Kitchen</text>
+<text x="463" y="26">10 m</text>
+</g></svg>
