@@ -4,8 +4,9 @@ export const factors = { ft: 304.8, in: 25.4, m: 1000, cm: 10 };
 export function length(mm, unit) {
   if (unit === "ft") {
     if (mm < 0) return "−" + length(-mm, unit);
-    const n = Math.round(mm / 25.4);
-    return Math.floor(n / 12) + "′ " + (n % 12) + "″";
+    const halves = Math.round(mm / 12.7);
+    const n = Math.floor(halves / 2);
+    return Math.floor(n / 12) + "′ " + (n % 12) + (halves % 2 ? "½" : "") + "″";
   }
   return +(mm / factors[unit]).toFixed(2) + " " + unit;
 }
@@ -92,7 +93,7 @@ export function position() {
   for (const g of layers.slice(1)) g.setAttrs({ x, y, scaleX: s, scaleY: s });
   $("percent").textContent = Math.round(view.zoom * 100) + "%";
   layers[0].destroyChildren();
-  if (view.grid) {
+  if (view.grid && view.cad && !view.blueprint && !view.interior) {
     let step = 500 * s;
     while (step < 11) step *= 2;
     add(0, "Shape", {

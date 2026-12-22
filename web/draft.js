@@ -1,6 +1,8 @@
+import { dimensions, selectedEdges } from "./dimensions.js";
 import { $, view, layers, factors, zoom, area, length } from "./canvas.js";
 import {
   symbol,
+  drafted,
   handles,
   explode,
   visibleObjects,
@@ -143,7 +145,8 @@ export function createDraft(a) {
     ui.innerHTML = view.cad
       ? p.drawing
           .filter((o) => ids.includes(o.id) && !p.hidden.includes(layerOf(o)))
-          .map((o) => handles({ ...o, fixed: locked(o) }, s, ids.length > 1))
+          .map((o) => handles({ ...o, fixed: locked(o) }, s, ids.length > 1) +
+            (view.dimensions && ids.length === 1 ? selectedEdges(o,p.unit) : ""))
           .join("") + lines
       : "";
   }
@@ -160,13 +163,20 @@ export function createDraft(a) {
       $(k).setAttribute("width", p.config.w);
       $(k).setAttribute("height", p.config.h);
     }
+    const blueprint = !view.interior && (!view.cad || view.blueprint);
     $("paper").style.display = p.free && view.cad ? "" : "none";
+    $("paper").setAttribute("stroke", blueprint ? "none" : "#978acf");
+    $("paper").setAttribute("fill", blueprint && !view.dark ? "white" : "none");
     $("site").innerHTML = overlay(p);
-    content.innerHTML = visibleObjects(p)
+    const objects = visibleObjects(p);
+    $("dimensions").innerHTML = view.dimensions
+      ? dimensions(p, p.free ? objects : [...explode(p), ...objects], {openings: blueprint}, view.dark)
+      : "";
+    content.innerHTML = (view.blueprint && !view.interior ? drafted(objects) : objects)
       .filter((o) => o.kind !== "dimension" || view.dimensions)
       .map((o) =>
         symbol(
-          o,
+          { ...o, hideSize: !view.dimensions },
           p.unit,
           view.dark && !image,
           {},

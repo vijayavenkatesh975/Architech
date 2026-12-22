@@ -1139,7 +1139,7 @@ function exportMenu() {
             return;
           }
           if (k === 5) {
-            const { svg } = await vector(p, true, opts);
+            const { svg } = await vector(p, view.interior || (view.cad && !view.blueprint), opts);
             const url = URL.createObjectURL(
               new Blob([svg], { type: "image/svg+xml" }),
             );
@@ -1160,6 +1160,7 @@ function exportMenu() {
           if (k >= 2 && !p.items.length && !p.drawing.length && !p.underlay)
             throw Error("Generate interiors or place an object first.");
           const data =
+            k < 2 ||
             p.free ||
             p.drawing.length ||
             opts.zones ||

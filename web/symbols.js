@@ -1,3 +1,4 @@
+import { dimensions } from "./dimensions.js";
 import { overlay, site } from "./planning.js";
 import { length, area } from "./canvas.js";
 import { esc } from "./panel.js";
@@ -72,6 +73,21 @@ export function explode(p, floor = p) {
 }
 
 const transform = (o) => `translate(${o.x} ${o.y}) rotate(${o.rotation})`;
+// Split visible wall faces around linked openings, including rotated partitions.
+export function drafted(objects) {
+  const openings = new Map();
+  for (const o of objects) if (o.wallId) {
+    if (!openings.has(o.wallId)) openings.set(o.wallId, []);
+    openings.get(o.wallId).push(o);
+  }
+  const ids = new Set(objects.map(o => o.id));
+  const walls = objects.filter(o => o.kind === "wall" && o.id.startsWith("wall-"));
+  const enclosed = r => r.kind === "room" && !r.rotation && walls.some(w =>
+    w.rotation % 180 === 0 && Math.abs(Math.abs(w.y-r.y)-r.h/2)<2 &&
+    Math.abs(w.x-r.x)<(w.w+r.w)/2-1);
+  return objects.map(o => ({...o, enclosed: enclosed(o), cuts: openings.get(o.id) || [], cut: ids.has(o.wallId)}));
+}
+
 export function symbol(
   o,
   unit,
@@ -93,6 +109,7 @@ export function symbol(
   const line = (d, opts = "") => `<path d="${d}" ${opts}/>`;
   let body = "";
   const name = o.label || k;
+  const span = n => length(n,unit).replace("′ ", "′");
   if (k === "asset") {
     const key = o.asset + (interior ? "" : "-line");
     body =
@@ -101,9 +118,21 @@ export function symbol(
         ? `<rect ${rect} fill="${o.color}" opacity=".25" stroke="none"/>`
         : "");
   } else if (["wall", "partition"].includes(k)) {
-    body = `<rect ${rect} stroke="none" fill="${o.color || (k === "wall" ? ink : "#8191a5")}"/>`;
+    if (interior) body = `<rect ${rect} stroke="none" fill="${o.color || (k === "wall" ? ink : "#8191a5")}"/>`;
+    else {
+      const angle = o.rotation*Math.PI/180;
+      const spans = (o.cuts || []).map(d => {
+        const at = (d.x-o.x)*Math.cos(angle)+(d.y-o.y)*Math.sin(angle);
+        return [at-d.w/2,at+d.w/2];
+      }).sort((a,b)=>a[0]-b[0]);
+      let start = x;
+      for (const [a,b] of [...spans,[-x,-x]]) {
+        if (a>start) body += line(`M${start} ${y}H${a}M${start} ${-y}H${a}`, `stroke="${blue}" stroke-width="17"`);
+        start = Math.max(start,b);
+      }
+    }
   } else if (["door", "entry", "window", "passage"].includes(k)) {
-    body = `<rect ${rect} fill="${dark ? "#202b40" : "white"}" stroke="none"/>`;
+    body = !interior && o.cut ? "" : `<rect ${rect} fill="${dark ? "#202b40" : "white"}" stroke="none"/>`;
     if (k === "window")
       body += `<rect ${rect} stroke="${tint}" />` + line(`M${x} 0H${-x}`);
     if (o.variant === "sliding")
@@ -132,9 +161,12 @@ export function symbol(
   } else {
     const parking = ["parking", "driveway", "path"].includes(k);
     const fill = parking ? "#1d987b" : o.color || "#6c70de";
-    body = `<rect ${rect} stroke="${fill}" fill="${fill}" fill-opacity=".085" ${parking ? 'stroke-dasharray="110 60"' : ""}/>`;
+    const technical = k === "room" && !interior;
+    const outline = technical ? (o.enclosed ? "none" : blue) : fill;
+    body = `<rect ${rect} stroke="${outline}" fill="${fill}" fill-opacity="${technical ? 0 : .085}" ${parking ? 'stroke-dasharray="110 60"' : ""}/>`;
     if (o.points?.length)
-      body = `<polygon points="${o.points.map(([a, b]) => [a + x, b + y].join(",")).join(" ")}" stroke="${fill}" fill="${fill}" fill-opacity=".09"/>`;
+      body = `<polygon points="${o.points.map(([a, b]) => [a + x, b + y].join(",")).join(" ")}" stroke="${outline}" fill="${fill}" fill-opacity="${technical ? 0 : .09}"/>`;
+
     if (k === "stairs")
       for (let j = 1; j < 13; j++)
         body += line(`M${x} ${y + (h * j) / 13}h${w}`);
@@ -157,7 +189,7 @@ export function symbol(
         `stroke-width="42"`,
       );
     else if (k !== "lift") {
-      const size = Math.min(265, h / 4);
+      let size = Math.min(265, h / 5, w / 7);
       let labelTransform = "";
       if (o.points?.length) {
         const levels = [...new Set(o.points.map((pt) => pt[1]))].sort(
@@ -177,6 +209,7 @@ export function symbol(
             const score = (levels[j] - levels[j - 1]) * (cuts[i] - cuts[i - 1]);
             if (score > best) {
               best = score;
+              size = Math.min(265, (cuts[i]-cuts[i-1])/8, (levels[j]-levels[j-1])/4);
               labelTransform = `translate(${x + (cuts[i] + cuts[i - 1]) / 2} ${cy + y})`;
             }
           }
@@ -184,14 +217,25 @@ export function symbol(
       }
 
       if (labelTransform) body += `<g transform="${labelTransform}">`;
-      body +=
+      if (k === "room") {
+        const irregular = o.points?.length;
+        const label = name.replace(/^Attached Bathroom/i, "Bath");
+        if (o.parent) size = Math.min(size, h*.108);
+        const ext = axis => {
+          if (!irregular) return axis ? h : w;
+          const coords = o.points.map(pt => pt[axis]);
+          return Math.max(...coords)-Math.min(...coords);
+        };
+        const linear = (irregular && o.points.length > 4 ? "Max " : "") + span(ext(0)) + " × " + span(ext(1));
+        const offset = o.parent ? h*.27 : 0;
+        if (!printed && !o.hideName) body += text(label, offset-(o.hideSize ? 0 : size*1.13),size);
+        if (!o.hideSize) body += text(linear,offset,size*.89,tint) + text(area(o,unit),offset+size*1.09,size*.79,tint);
+      } else body +=
         (printed || o.hideName ? "" : text(name, -size * 0.55, size)) +
         text(
           o.hideSize
             ? ""
-            : k === "room"
-              ? area(o, unit)
-              : length(w, unit) + " × " + length(h, unit),
+            : length(w, unit) + " × " + length(h, unit),
           size * (printed ? 1.35 : 0.68),
           size * 0.77,
           tint,
@@ -285,7 +329,7 @@ export async function vector(p, interior, opts = {}) {
     x = left;
     y = top;
   }
-  const pad = Math.max(w, h) * 0.085,
+  const pad = Math.max(w, h) * 0.125,
     width = w + pad * 2,
     height = h + pad * 2;
   const original =
@@ -293,7 +337,7 @@ export async function vector(p, interior, opts = {}) {
       ? `<image width="${p.config.w}" height="${p.config.h}" href="${p.underlay}"/>`
       : "";
   const compass = 180 - bearings.indexOf(p.config.facing) * 45;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}" viewBox="${x - pad} ${y - pad} ${width} ${height}"><rect x="${x - pad}" y="${y - pad}" width="${width}" height="${height}" fill="white"/>${original}${objects.map((o) => symbol(o, p.unit, false, sources, interior, !!original)).join("")}${overlay(p, opts)}<g font-family="Arial" fill="#203651" font-size="${pad * 0.22}"><text x="${x}" y="${y + h + pad * 0.64}">${esc(p.name)} · ${opts.measurements === false ? "" : length(p.config.w, p.unit) + " × " + length(p.config.h, p.unit)} · Concept plan</text><g display="${opts.compass === false ? "none" : "inline"}" transform="translate(${x + w + pad * 0.4} ${y - pad * 0.38}) rotate(${compass})"><text text-anchor="middle" y="${-pad * 0.17}">N</text><path d="M0 ${-pad * 0.12}l${-pad * 0.1} ${pad * 0.31}l${pad * 0.1} ${-pad * 0.05}l${pad * 0.1} ${pad * 0.05}Z"/></g></g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}" viewBox="${x - pad} ${y - pad} ${width} ${height}"><rect x="${x - pad}" y="${y - pad}" width="${width}" height="${height}" fill="white"/>${original}${drafted(objects).map((o) => symbol(o, p.unit, false, sources, interior, !!original)).join("")}${overlay(p, opts)}${dimensions(p, objects, {...opts, openings: !interior})}<g font-family="Arial" fill="#203651" font-size="${pad * 0.22}"><text x="${x}" y="${y + h + pad * 0.64}">${esc(p.name)} · ${opts.measurements === false ? "" : length(p.config.w, p.unit) + " × " + length(p.config.h, p.unit)} · Concept plan</text><g display="${opts.compass === false ? "none" : "inline"}" transform="translate(${x + w + pad * 0.4} ${y - pad * 0.38}) rotate(${compass})"><text text-anchor="middle" y="${-pad * 0.17}">N</text><path d="M0 ${-pad * 0.12}l${-pad * 0.1} ${pad * 0.31}l${pad * 0.1} ${-pad * 0.05}l${pad * 0.1} ${pad * 0.05}Z"/></g></g></svg>`;
   return { svg, width, height };
 }
 export async function rasterize(p, interior, opts) {

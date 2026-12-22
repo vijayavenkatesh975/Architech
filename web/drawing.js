@@ -157,9 +157,15 @@ function architecturalDetails(r, c) {
 function wall(p, w) {
   const { x, y, vertical: v, span } = w;
   let off = 0;
-  const t = p.config.wall * (w.b ? 1 : 1.42);
+  const t = p.config.wall;
   const stroke = (start, end) => {
     for (const interior of [true, false]) {
+      if (!interior) {
+        for (const d of [-t/2, t/2])
+          line(2, v ? [x+d, y+start, x+d, y+end] : [x+start, y+d, x+end, y+d],
+            blue, 18, {name: "blueprint", lineCap: "butt"});
+        continue;
+      }
       line(
         2,
         v ? [x, y + start, x, y + end] : [x + start, y, x + end, y],
@@ -340,7 +346,7 @@ function roomLabel(p, r, u) {
       fillAfterStrokeEnabled: true,
       lineJoin: "round",
     };
-    label(name, x, y - size * 0.56, size, interior ? "#282520" : ink, {
+    label(name, x, y - size * 1.08, size, interior ? "#282520" : ink, {
       fontStyle: "bold",
       letterSpacing: size * 0.02,
       ...style,
@@ -348,11 +354,12 @@ function roomLabel(p, r, u) {
     label(
       dims,
       x,
-      y + size * 0.67,
+      y + size * 0.05,
       size * 0.9,
       interior ? "#33302c" : blue,
       style,
     );
+    label(area(r,p.unit), x, y+size*1.1, size*.78, interior ? "#33302c" : blue, style);
   }
 }
 let current, callbacks, transformer, dark;
@@ -389,7 +396,7 @@ export function draw(p, events, exporting = false) {
   }
   for (const w of p.plan.walls) wall(p, w);
   for (const o of p.plan.openings) opening(o, c);
-  if (!p.free) dimensions(p, u, exporting);
+  if (!p.free && exporting) dimensions(p, u, exporting);
   transformer = add(6, "Transformer", {
     rotateAnchorOffset: 25,
     anchorSize: 8,

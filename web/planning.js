@@ -55,7 +55,7 @@ export function overlay(p, opts = {}) {
           i === 4
             ? "Centre"
             : dirs[(order[i] + bearings.indexOf(c.facing) + 4) % 8];
-      html += `<rect x="${x}" y="${y}" width="${w / 3}" height="${h / 3}" fill="${i % 2 ? "#8355ff" : "#0da990"}" fill-opacity=".09" stroke="#7969bf" stroke-width="15" stroke-dasharray="80 45"/><text x="${x + w / 6}" y="${y + h / 15}" text-anchor="middle" font-size="${Math.min(w, h) / 28}" fill="#8255de" stroke="white" stroke-width="12" paint-order="stroke">${label}</text>`;
+      html += `<rect x="${x}" y="${y}" width="${w / 3}" height="${h / 3}" fill="${i % 2 ? "#8355ff" : "#0da990"}" fill-opacity=".09" stroke="#7969bf" stroke-width="15" stroke-dasharray="80 45"/><text x="${x + w / 55}" y="${y + h / 26}" text-anchor="start" font-size="${Math.min(w, h) / 37}" fill="#8255de" stroke="white" stroke-width="12" paint-order="stroke">${label}</text>`;
     }
   }
   return html;

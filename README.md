@@ -27,6 +27,14 @@ Start with a manual room, import and calibrate a drawing, or generate a house. S
 
 Generated plans keep their connected room model. Draw adds overlays to them. Explicit conversion or subdivision changes the representation to editable drawing objects. A traced image remains an underlay. Only marked geometry can participate in measurements and wall links. Partial edges, angled walls and complex junctions need manual inspection.
 
+## Reading the blueprint
+
+Open **Blueprint** and enable **Dimensions** (ruler icon). The top and left dimension chains show spans along the boundary. The other two sides show the configured footprint. Separate plot dimensions appear when the site is larger. On imports the outer dimensions describe the calibrated sheet, which can include margins.
+
+Rooms show width × depth and area. **Max** denotes the overall spans of an irregular room. Its area follows the polygon, including the cut-out for an attached bathroom and its partition. These spans are model measurements, not finished clearances. Select a subdivided room to inspect individual edge lengths. Feet and inches round to the nearest half inch. Export options control dimensions separately from the canvas toggle.
+
+![Blueprint with two attached bathrooms and dimension chains](docs/screenshots/blueprint-house.png)
+
 ## Two attached bathrooms
 
 1. Start with a 40 × 30 ft independent house and **2 BHK**. Open **Room configuration**, check **Attached bathroom in each bedroom** and generate. The existing common bath stays in the layout.

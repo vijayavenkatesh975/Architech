@@ -48,6 +48,7 @@ def check_planning(page, out):
     page.click("#divideForm button.primary")
     wait()
     assert page.locator("#objects polygon").count() == 1, page.inner_text("#toast")
+    assert page.locator("#handles [data-edges] text").count() == 6
     partition = page.locator('#objects [data-object] > g > rect[fill="#8191a5"]').first
     bounds = partition.bounding_box()
     x = bounds["x"] + bounds["width"] / 2
@@ -69,6 +70,17 @@ def check_planning(page, out):
     page.click("#divideForm button.primary")
     wait()
     assert page.locator("#objects polygon").count() == 2, page.inner_text("#toast")
+    for tab in ("blue", "inside", "cad"):
+        click(tab)
+        assert page.locator("#dimensions text").count() >= 6
+        labels = page.locator("#objects text").all_text_contents()
+        assert sum("×" in s for s in labels) >= 4
+        assert any("Max " in s for s in labels)
+        if tab == "blue":
+            page.screenshot(path=out / "blueprint-dimensions.png")
+    click("measure")
+    assert not page.locator("#dimensions text").count()
+    click("measure")
     click("save")
     page.reload()
     click("resume")
@@ -189,6 +201,15 @@ def check_planning(page, out):
     click("allSuites")
     click("generate")
     assert page.locator("#objects polygon").count() == 2, page.inner_text("#toast")
+    click("blue")
+    page.wait_for_timeout(3500)
+    page.screenshot(path=out / "blueprint-house.png")
+    click("export")
+    with page.expect_download() as technical:
+        click("out5")
+    technical.value.save_as(out / "blueprint-house.svg")
+    plan = (out / "blueprint-house.svg").read_text(encoding="utf8")
+    assert 'data-dimensions="true"' in plan and "5′0″ × 7′0″" in plan
     click("export")
     page.click("dialog details summary")
     for k in (
