@@ -578,8 +578,9 @@ export function compassDialog(p, analysis, modal, a) {
       : "";
     if (room)
       $("clearPref").onclick = () => {
-        delete c.preferences[target];
-        a.preferences(c.preferences);
+        const remaining={...c.preferences};
+        delete remaining[target];
+        a.preferences(remaining);
       };
     $("directionSummary").textContent = analysis.rules
       .map(
@@ -596,6 +597,7 @@ export function compassDialog(p, analysis, modal, a) {
       for (const b of document.querySelectorAll("[data-direction]"))
         b.classList.toggle("active", b.dataset.direction === value);
       $("bearingText").textContent = value;
+      $("positionRoom").disabled=p.locked||value==="Centre";
     };
     for (const b of document.querySelectorAll("[data-direction]"))
       b.onclick = () => {

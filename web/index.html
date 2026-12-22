@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Planora AI • Floor plan studio</title>
+    <title>Architech • Floor plan studio</title>
     <script>
       document.documentElement.dataset.theme =
         localStorage.getItem("planora-theme") || "light";
@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/editor.css" />
     <link rel="stylesheet" href="/draft.css" />
+    <link rel="stylesheet" href="/guide.css" />
     <script defer src="/dist/lucide.min.js"></script>
     <script defer src="/dist/konva.min.js"></script>
     <script defer src="/dist/jspdf.umd.min.js"></script>
@@ -20,9 +21,9 @@
   <body class="flex flex-col">
     <header class="flex items-center justify-between">
       <div class="flex items-center gap-4 min-w-0">
-        <a class="brand flex items-center" href="/" aria-label="Planora home"
+        <a class="brand flex items-center" href="/" aria-label="Architech home"
           ><img src="/mark.svg" width="34" height="36" alt="" /><span
-            >Planora <b>AI</b></span
+            >Architech</span
           ></a
         >
         <i class="divider"></i>
@@ -32,11 +33,14 @@
         </button>
       </div>
       <nav class="flex" aria-label="Design mode">
+        <button id="manual" title="User Manual and guided tour">User Manual</button>
+        <button id="generator" title="Describe your house in English">AI Generator</button>
         <button id="blue" class="active">
           <i data-lucide="drafting-compass"></i>Blueprint
         </button>
         <button id="cad"><i data-lucide="pencil-ruler"></i>Draw</button>
         <button id="inside"><i data-lucide="armchair"></i>Interior</button>
+        <button id="finalPreview" title="Review, approve and print">Final Preview</button>
       </nav>
       <div class="flex items-center gap-1">
         <button id="undo" title="Undo (Ctrl Z)" disabled>
@@ -112,8 +116,7 @@
           <div class="startmark"><i data-lucide="drafting-compass"></i></div>
           <h1>Start a floor plan</h1>
           <p>
-            Enter your plot size and choose a room layout, or bring in a
-            drawing.
+            Describe your house in AI Generator, set dimensions or bring in a drawing. Open User Manual for a guided tour.
           </p>
           <button class="primary" id="begin">
             <i data-lucide="sliders-horizontal"></i>Set dimensions
@@ -188,7 +191,7 @@
       </section>
       <aside id="right">
         <div class="panelhead">
-          <h2><i data-lucide="sparkles" class="violet"></i>Planora AI</h2>
+          <h2><i data-lucide="sparkles" class="violet"></i>Architech AI</h2>
           <div class="flex gap-1">
             <button id="clearChat" title="New conversation">
               <i data-lucide="square-pen"></i></button
@@ -206,8 +209,8 @@
               maxlength="1500"
               required
               id="prompt"
-              placeholder="Ask Planora to edit your plan…"
-              aria-label="Message Planora"
+              placeholder="Ask Architech to edit your plan…"
+              aria-label="Message Architech"
             ></textarea>
             <div class="flex items-center justify-between">
               <button id="model" type="button"></button

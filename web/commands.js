@@ -3,7 +3,7 @@ import { facing } from "./planning.js";
 import { view } from "./canvas.js";
 
 // Resolve precise, reversible requests locally, including when Gemini is disabled.
-export function command(text, p, d, a) {
+export function command(text, p, d, a, online=false) {
   const s = text.toLowerCase().replaceAll("-", " ").trim().replace(/[.?!]+$/, "");
   const rooms = p.free
     ? p.drawing.filter((i) => i.kind === "room")
@@ -105,17 +105,18 @@ export function command(text, p, d, a) {
       return true;
     }
   }
-  if (p.free && /park|car/.test(s)) {
+  if (p.free && /park|car|motorcycle/.test(s)) {
     const lots = p.drawing.filter((o) => o.kind === "parking");
     const lot =
       sel?.kind === "parking" ? sel : lots.length === 1 ? lots[0] : null;
     if (!lot) a.toast("Draw or select the parking area first.");
     else if (confirm("Arrange vehicles and reserve a clear access aisle?"))
-      a.park(lot.id, /suv/.test(s) ? "suv" : "car", /two|2/.test(s) ? 2 : 0);
+      a.park(lot.id, /bike|motorcycle/.test(s)?"bike":/suv/.test(s) ? "suv" : "car", /two|2/.test(s) ? 2 : 0);
     return true;
   }
   if (p.free) {
     if (/furnish|interiors/.test(s)) a.arrange("");
+    else if(online)return false;
     else
       a.toast(
         "In Draw, select a room and ask to add an attached bathroom, merge it, furnish rooms or rotate a selected item.",

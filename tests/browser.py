@@ -41,6 +41,13 @@ with sync_playwright() as pw:
     page.screenshot(path=out / "start.png")
     assert page.is_visible("#start"), page.inner_text("#loading")
     assert not page.input_value("#plotW")
+    if os.getenv("ARCHITECH_GUIDE_TEST"):
+        from browser_guide import check_guide
+
+        check_guide(page, out)
+        assert not errors
+        browser.close()
+        sys.exit(0)
     if os.getenv("PLANORA_PLANNING_TEST") == "1":
         from browser_planning import check_planning
 

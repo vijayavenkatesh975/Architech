@@ -29,7 +29,10 @@ export function area(c, u) {
     }) + (metric ? " m²" : " sq ft")
   );
 }
+const display={overall:true,internal:true,areas:true,names:true,openings:true,setbacks:true,furniture:true,compass:true,short:false,edges:false,thickness:false};
+try {Object.assign(display,JSON.parse(localStorage.getItem("architech-display")||"{}"))} catch {}
 export const view = {
+  display,
   zoom: 1,
   x: 0,
   y: 0,
@@ -115,7 +118,7 @@ export function setView(c, render) {
 }
 export function mode(active) {
   view.interior = active;
-  layers[4].visible(active);
+  layers[4].visible(active && view.display.furniture);
   layers[6].visible(true);
   layers[7].visible(active);
   for (const layer of layers)

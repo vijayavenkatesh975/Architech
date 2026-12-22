@@ -47,6 +47,8 @@ export function explode(p, floor = p) {
       id: r.id,
       kind: r.kind === "parking" ? "parking" : "room",
       role: r.kind,
+      material: floor.finishes[r.id] || null,
+      color: floor.roomPaint?.[r.id] || null,
       label: r.name,
       x: Math.round(r.x + r.w / 2),
       y: Math.round(r.y + r.h / 2),
@@ -108,7 +110,8 @@ export function symbol(
     `<text x="0" y="${offset}" fill="${fill}" stroke="none" text-anchor="middle" dominant-baseline="central" font-size="${Math.min(size, (w * 1.64) / Math.max(1, [...s].length))}" font-family="Inter,Arial,sans-serif" font-weight="600">${esc(s)}</text>`;
   const line = (d, opts = "") => `<path d="${d}" ${opts}/>`;
   let body = "";
-  const name = o.label || k;
+  const abbr={master:"M.BED",bed:"BED 2",bed3:"BED 3",living:"HALL",bath:"TOIL",attached:"A.TOIL",kitchen:"KIT"};
+  const name = (o.short && k==="room" && abbr[o.role]) || o.label || k;
   const span = n => length(n,unit).replace("′ ", "′");
   if (k === "asset") {
     const key = o.asset + (interior ? "" : "-line");
@@ -118,7 +121,7 @@ export function symbol(
         ? `<rect ${rect} fill="${o.color}" opacity=".25" stroke="none"/>`
         : "");
   } else if (["wall", "partition"].includes(k)) {
-    if (interior) body = `<rect ${rect} stroke="none" fill="${o.color || (k === "wall" ? ink : "#8191a5")}"/>`;
+    if (interior && !o.cuts?.length) body = `<rect ${rect} stroke="none" fill="${o.color || (k === "wall" ? ink : "#8191a5")}"/>`;
     else {
       const angle = o.rotation*Math.PI/180;
       const spans = (o.cuts || []).map(d => {
@@ -127,12 +130,13 @@ export function symbol(
       }).sort((a,b)=>a[0]-b[0]);
       let start = x;
       for (const [a,b] of [...spans,[-x,-x]]) {
-        if (a>start) body += line(`M${start} ${y}H${a}M${start} ${-y}H${a}`, `stroke="${blue}" stroke-width="17"`);
+        if (a>start && interior) body+=`<rect x="${start}" y="${y}" height="${h}" width="${a-start}" fill="${o.color||(k==="partition"?"#8191a5":ink)}" stroke="none"/>`;
+        else if (a>start) body += line(`M${start} ${y}H${a}M${start} ${-y}H${a}`, `stroke="${blue}" stroke-width="17"`);
         start = Math.max(start,b);
       }
     }
   } else if (["door", "entry", "window", "passage"].includes(k)) {
-    body = !interior && o.cut ? "" : `<rect ${rect} fill="${dark ? "#202b40" : "white"}" stroke="none"/>`;
+    body = o.cut ? "" : `<rect ${rect} fill="${dark ? "#202b40" : "white"}" stroke="none"/>`;
     if (k === "window")
       body += `<rect ${rect} stroke="${tint}" />` + line(`M${x} 0H${-x}`);
     if (o.variant === "sliding")
@@ -167,6 +171,22 @@ export function symbol(
     if (o.points?.length)
       body = `<polygon points="${o.points.map(([a, b]) => [a + x, b + y].join(",")).join(" ")}" stroke="${outline}" fill="${fill}" fill-opacity="${technical ? 0 : .09}"/>`;
 
+    if (k === "room" && interior && (o.color || o.material)) {
+      const colours = {marble:"#e1e5e9", oak:"#ddb486", walnut:"#996942", tile:"#b2d1d5", granite:"#b3b3ac"};
+      const id = "surface-"+o.id;
+      const wood = ["oak","walnut"].includes(o.material);
+      const base = o.color || colours[o.material];
+      const detail = wood ? "M0 0H600V150H0V0M200 45h300M50 90h350" :
+        o.material==="marble" ? "M0 300Q140 340 330 170T600 0M200 600L600 200" :
+        o.material==="granite" ? "M30 60h26M300 200h45M135 380h55M400 480h40" : "M0 0H600V600H0Z";
+      const pattern = `<defs><pattern id="${id}" width="600" height="${wood?150:600}" patternUnits="userSpaceOnUse"><rect width="600" height="600" fill="${base}"/><path d="${detail}" stroke="#334155" stroke-opacity=".35" stroke-width="${o.material==="granite"?25:9}" fill="none"/></pattern></defs>`;
+      body = (o.material ? pattern : "") + body.replace('fill="'+fill+'"','fill="'+(o.material?"url(#"+id+")":base)+'"').replace(/fill-opacity="[^"]+"/,'fill-opacity="'+(original?.52:.88)+'"');
+    }
+    if(k==="room" && o.role==="stairs"){
+      for(let i=0;i<=12;i++)body+=line(`M${x+180} ${y+220+(h-440)*i/12}h${w*.3}`, 'stroke-width="14"');
+      body+=line(`M${x+w*.2} ${h*.34}v${-h*.68}l-125 170m125 -170l125 170`, 'stroke-width="33"');
+    }
+    if(k==="room" && o.role==="lift")body+=line(`M${x} ${y}L${-x} ${-y}M${-x} ${y}L${x} ${-y}`);
     if (k === "stairs")
       for (let j = 1; j < 13; j++)
         body += line(`M${x} ${y + (h * j) / 13}h${w}`);
@@ -228,8 +248,11 @@ export function symbol(
         };
         const linear = (irregular && o.points.length > 4 ? "Max " : "") + span(ext(0)) + " × " + span(ext(1));
         const offset = o.parent ? h*.27 : 0;
+        if(o.role==="stairs"){body+=`<g transform="translate(${w*.15} 0)">`;size=Math.min(w/13,size);}
         if (!printed && !o.hideName) body += text(label, offset-(o.hideSize ? 0 : size*1.13),size);
-        if (!o.hideSize) body += text(linear,offset,size*.89,tint) + text(area(o,unit),offset+size*1.09,size*.79,tint);
+        if (!o.hideSize && o.internal!==false) body += text(linear,offset,size*.89,tint);
+        if (!o.hideSize && o.areas!==false) body += text(area(o,unit),offset+size*1.09,size*.79,tint);
+        if(o.role==="stairs")body+="</g>";
       } else body +=
         (printed || o.hideName ? "" : text(name, -size * 0.55, size)) +
         text(
@@ -299,8 +322,9 @@ export async function vector(p, interior, opts = {}) {
     )
     .map((o) => ({
       ...o,
+      short:opts.short, internal:opts.internal, areas:opts.areas,
       hideName: opts.names === false,
-      hideSize: opts.measurements === false,
+      hideSize: opts.measurements === false || !!(p.underlay && !p.calibrated),
     }))
     .sort((a, b) => order(a) - order(b));
   const sources = {};
@@ -334,10 +358,10 @@ export async function vector(p, interior, opts = {}) {
     height = h + pad * 2;
   const original =
     p.underlay && !p.hidden.includes("Original")
-      ? `<image width="${p.config.w}" height="${p.config.h}" href="${p.underlay}"/>`
+      ? `<image opacity="${p.opacity ?? 1}" width="${p.config.w}" height="${p.config.h}" href="${p.underlay}"/>`
       : "";
   const compass = 180 - bearings.indexOf(p.config.facing) * 45;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}" viewBox="${x - pad} ${y - pad} ${width} ${height}"><rect x="${x - pad}" y="${y - pad}" width="${width}" height="${height}" fill="white"/>${original}${drafted(objects).map((o) => symbol(o, p.unit, false, sources, interior, !!original)).join("")}${overlay(p, opts)}${dimensions(p, objects, {...opts, openings: !interior})}<g font-family="Arial" fill="#203651" font-size="${pad * 0.22}"><text x="${x}" y="${y + h + pad * 0.64}">${esc(p.name)} · ${opts.measurements === false ? "" : length(p.config.w, p.unit) + " × " + length(p.config.h, p.unit)} · Concept plan</text><g display="${opts.compass === false ? "none" : "inline"}" transform="translate(${x + w + pad * 0.4} ${y - pad * 0.38}) rotate(${compass})"><text text-anchor="middle" y="${-pad * 0.17}">N</text><path d="M0 ${-pad * 0.12}l${-pad * 0.1} ${pad * 0.31}l${pad * 0.1} ${-pad * 0.05}l${pad * 0.1} ${pad * 0.05}Z"/></g></g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(width)}" height="${Math.round(height)}" viewBox="${x - pad} ${y - pad} ${width} ${height}"><rect x="${x - pad}" y="${y - pad}" width="${width}" height="${height}" fill="white"/>${original}${drafted(objects).map((o) => symbol(o, p.unit, false, sources, interior, !!original)).join("")}${overlay(p, opts)}${dimensions(p, objects, {...opts, openings: !interior && opts.openings!==false})}<g font-family="Arial" fill="#203651" font-size="${pad * 0.22}"><text x="${x}" y="${y + h + pad * 0.64}">${esc(p.name)} · ${opts.measurements === false || (p.underlay && !p.calibrated) ? "" : length(p.config.w, p.unit) + " × " + length(p.config.h, p.unit)} · Concept plan</text><g display="${opts.compass === false ? "none" : "inline"}" transform="translate(${x + w + pad * 0.4} ${y - pad * 0.38}) rotate(${compass})"><text text-anchor="middle" y="${-pad * 0.17}">N</text><path d="M0 ${-pad * 0.12}l${-pad * 0.1} ${pad * 0.31}l${pad * 0.1} ${-pad * 0.05}l${pad * 0.1} ${pad * 0.05}Z"/></g></g></svg>`;
   return { svg, width, height };
 }
 export async function rasterize(p, interior, opts) {

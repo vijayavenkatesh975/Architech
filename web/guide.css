@@ -1,0 +1,151 @@
+header nav {
+  max-width: 54vw;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+header nav button {
+  padding: 8px 10px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+header #name {
+  max-width: 9vw;
+}
+header nav #cad {
+  order: 2;
+}
+header nav #blue {
+  order: 3;
+}
+header nav #inside {
+  order: 4;
+}
+header nav #finalPreview {
+  order: 5;
+}
+@media (max-width: 1280px) {
+  body header {
+    height: 104px;
+    padding: 0 12px 44px;
+  }
+  header nav {
+    bottom: 4px;
+    max-width: 98vw;
+  }
+  header #name {
+    max-width: 20vw;
+  }
+}
+dialog.wide {
+  width: min(930px, 96vw);
+  max-height: 92dvh;
+  overflow: auto;
+}
+.wide .guide {
+  line-height: 1.6;
+  font-size: 14px;
+  color: var(--ink);
+}
+.guide p {
+  margin: 8px 0 14px;
+}
+.guide h3 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 14px 0 6px;
+}
+.guide .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.guide .actions button,
+.guide summary {
+  cursor: pointer;
+}
+.guide .actions button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-weight: 600;
+}
+.guide .actions .primary {
+  color: white;
+  background: #6141df;
+}
+.guide textarea,
+.guide select,
+.guide input:not([type="checkbox"]) {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  padding: 9px;
+  width: 100%;
+  color: inherit;
+}
+.guide textarea {
+  min-height: 130px;
+}
+.guide .columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 14px;
+}
+.guide label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.guide input[type="checkbox"] {
+  margin-right: 6px;
+}
+.guide img,
+.guide iframe {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.guide iframe {
+  height: 52vh;
+  background: white;
+}
+.guide details {
+  padding: 0 6px;
+}
+.guide summary {
+  font-weight: 600;
+}
+body.beginner #section-openings,
+body.beginner #layersPanel,
+body.beginner #section-sizes,
+body.beginner #i-advanced {
+  display: none;
+}
+body.beginner #inputs .palette:not([open]) summary {
+  font-size: 13px;
+}
+#level {
+  font-size: 12px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.guide img {
+  max-height: 415px;
+  object-fit: contain;
+}
+.guide .hint {
+  font-size: 13px;
+}
+@media (max-width: 650px) {
+  header nav {
+    width: 98vw;
+  }
+  header nav button {
+    padding: 6px 9px;
+  }
+  header nav i {
+    display: none;
+  }
+}

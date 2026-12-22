@@ -45,6 +45,7 @@ function toast(message, error = false) {
   notice = setTimeout(() => ($("toast").hidden = true), error ? 6400 : 3400);
 }
 function modal(title, body) {
+  dialog.classList.remove("wide");
   $("dialogBody").innerHTML =
     "<h2>" +
     esc(title) +
@@ -58,6 +59,7 @@ function modal(title, body) {
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
+import { bindGuide, vehicles, surfaceCommand, suggest } from "./guide.js";
 import { localProjects } from "./storage.js";
 async function api(path, data, method) {
   if (path === "projects" || path.startsWith("projects/"))
@@ -113,7 +115,7 @@ function stash() {
   redo = [];
 }
 function accept(result, save = true) {
-  if (save) stash();
+  if (save) { stash(); if (p?.finalized && result.project.finalized) result.project.finalized=false; }
   if (!save && p?.name !== result.project.name) view.arch = null;
   const changed =
     p?.config.w !== result.project.config.w ||
@@ -266,7 +268,17 @@ function upload() {
       if (file.size > 8000000) throw Error("Maximum plan size is 8 MB.");
       const body = new FormData();
       body.append("file", file);
-      const result = await api("import", body);
+      let page = 1;
+      if (/\.pdf$/i.test(file.name)) {
+        const info = await api("import?inspect=true",body);
+        if(info.pages>1){
+          const answer = prompt("Choose a page from 1 to "+info.pages, "1");
+          if(answer===null)return;
+          page=Number(answer);
+          if(!Number.isInteger(page)||page<1||page>info.pages)throw Error("Choose an available page number.");
+        }
+      }
+      const result = await api("import?page="+page, body);
       if (dirty && !(await persist())) return;
       resetWorkspace(result, "Imported drawing");
       modified();
@@ -430,7 +442,7 @@ const actions = {
     panel();
     if (i) $("inputs").scrollTop = 0;
   },
-  generate: (config, allSuites = false) =>
+  generate: (config, allSuites = false, brief=null) =>
     run(async () => {
       if (
         config.floors < p.config.floors &&
@@ -444,7 +456,9 @@ const actions = {
         )
       )
         return;
-      let result = await api("generate", { project: p, config });
+      const source = brief ? await api("blank") : null;
+      if(brief && dirty && !(await persist()))return;
+      let result = await api("generate", { project: source?.project || p, config });
       if (allSuites) {
         const notes = result.notes.slice();
         const bedrooms = result.project.plan.rooms.filter((r) =>
@@ -479,6 +493,20 @@ const actions = {
         !confirm("Some pieces won't fit. Keep them in Unplaced for later?")
       )
         return;
+      if(brief){
+        const n=result.project;
+        n.brief=brief.text;
+        n.assumptions=brief.assumptions;
+        n.name=brief.name;
+        vehicles(n,brief);
+        const generatedNotes=result.notes;
+        result=await api("validate",n);
+        result.notes=[...new Set([...generatedNotes,...result.notes])];
+        resetWorkspace(result,"Generated from your brief");
+        modified();
+        switchMode(false);
+        return;
+      }
       view.arch = null;
       accept(result);
       if (!result.notes.length)
@@ -634,6 +662,13 @@ function settings() {
       esc(status.storage) +
       " storage in this browser on this device. Clearing site data deletes projects. Export JSON for a portable backup.</p></div>",
   );
+  const switches={overall:"Overall dimensions",internal:"Room spans",areas:"Room areas",names:"Room names",openings:"Opening widths",setbacks:"Setbacks",furniture:"Furniture",compass:"Compass",short:"Short room labels",edges:"All room edges",thickness:"Wall thickness"};
+  $("unit").parentElement.insertAdjacentHTML("afterend",'<details><summary>Blueprint display</summary><div class="fields">'+Object.entries(switches).map(([k,v])=>`<label><input type="checkbox" id="display-${k}" ${view.display[k]?"checked":""}> ${v}</label>`).join("")+'</div></details>');
+  for(const k in switches)$("display-"+k).onchange=e=>{
+    view.display[k]=e.target.checked;
+    localStorage.setItem("architech-display",JSON.stringify(view.display));
+    render();
+  };
   $("unit").onchange = () => {
     commit({ ...p, unit: $("unit").value });
     dialog.close();
@@ -641,6 +676,7 @@ function settings() {
 }
 function bind() {
   draft = createDraft(actions);
+  bindGuide({current:()=>p,modal,api,run,commit,toast,exportMenu,generate:actions.generate,save:persist,mode:switchMode});
   view.onLayers = () => draft.scene();
   bindArchitecture(actions);
   $("north").onclick = showVastu;
@@ -795,12 +831,12 @@ function chat() {
   $("model").innerHTML =
     icon("zap") + (status.gemini ? "Gemini" : "Local commands");
   $("prompt").disabled = $("send").disabled = p.free && !p.drawing.length;
-  if (p.free) $("model").innerHTML = icon("zap") + "Local commands";
+  if (p.free && status.gemini) $("model").innerHTML = icon("zap") + "Gemini + local";
   $("prompt").placeholder = p.free
     ? p.drawing.length
       ? "Try “Add an attached bathroom to Bedroom 1”"
       : "Draw or generate a room first"
-    : "Ask Planora to edit your plan…";
+    : "Ask Architech to edit your plan…";
   if (p.free) {
     $("chat").innerHTML =
       '<div class="intro"><div class="star">' +
@@ -1088,13 +1124,14 @@ function exportMenu() {
       .join(""),
   );
   const settings = {
-    names: true,
+    ...view.display,
+    names: view.display.names,
     measurements: true,
-    furniture: true,
+    furniture: view.display.furniture,
     zones: p.zones,
     plot: true,
-    setbacks: true,
-    compass: true,
+    setbacks: view.display.setbacks,
+    compass: view.display.compass,
   };
   $("dialogBody").insertAdjacentHTML(
     "afterbegin",
@@ -1164,7 +1201,7 @@ function exportMenu() {
             p.free ||
             p.drawing.length ||
             opts.zones ||
-            Object.entries(opts).some(([k, v]) => k !== "zones" && !v) ||
+            Object.entries(opts).some(([k,v])=>["short","edges","thickness","zones"].includes(k)?v:!v) ||
             p.config.plotW !== p.config.w ||
             p.config.plotH !== p.config.h
               ? await rasterize(p, k >= 2, opts)
@@ -1209,7 +1246,9 @@ function send(text) {
     if (!(back ? undo : redo).length) return toast("No changes to " + historyCommand[1] + ".");
     return history(back);
   }
-  if (command(text, p, draft, actions)) return;
+  if (surfaceCommand(text,p,actions))return;
+  if (command(text, p, draft, actions, status.gemini)) return;
+  if (p.free) return run(()=>suggest(text,p,draft,actions,api,accept),"Checking your drawing…");
   run(
     async () => {
       const lines = [...p.chat, { role: "user", text }];

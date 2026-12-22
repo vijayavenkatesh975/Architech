@@ -188,6 +188,7 @@ export function settingsPanel(p, a) {
       stairs: "Staircase",
       lift: "Lift",
       parking: "Parking",
+      compact: "Compact service rooms",
       mirror: "Mirror plan",
       reverse: "Swap zones",
     };
@@ -528,6 +529,7 @@ export function settingsPanel(p, a) {
           p.wallColor +
           '"></label>',
       ) +
+      (placement ? '<label>Room paint<input type="color" id="roomTint" value="'+(p.roomPaint?.[placement]||"#fff1cf")+'"></label>' + button("clearRoomTint","eraser","Clear room paint","outlineBtn") : "") +
       check("wallSnap", "Snap furniture to walls", view.wallSnap) +
       '</div><h2 class="mb-3">Furniture library</h2><p class="copy mb-3">Drag onto the plan or click a piece to place it. Select any piece to edit it.</p><input type="search" id="search" placeholder="Search furniture…" value="' +
       esc(query) +
@@ -560,6 +562,10 @@ export function settingsPanel(p, a) {
     };
     $("finish").onchange = () =>
       $("finish").value && a.finish($("room").value, $("finish").value);
+    if($("roomTint")){
+      $("roomTint").onchange=e=>a.commit({...p,roomPaint:{...p.roomPaint,[placement]:e.target.value}});
+      $("clearRoomTint").onclick=()=>{const roomPaint={...p.roomPaint};delete roomPaint[placement];a.commit({...p,roomPaint})};
+    }
     $("paint").onchange = () => a.paint($("paint").value);
     const library = () => {
       cat = $("category").value;

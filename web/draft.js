@@ -146,10 +146,11 @@ export function createDraft(a) {
       ? p.drawing
           .filter((o) => ids.includes(o.id) && !p.hidden.includes(layerOf(o)))
           .map((o) => handles({ ...o, fixed: locked(o) }, s, ids.length > 1) +
-            (view.dimensions && ids.length === 1 ? selectedEdges(o,p.unit) : ""))
+            (view.dimensions && !(p.underlay&&!p.calibrated) && ids.length === 1 ? selectedEdges(o,p.unit) : ""))
           .join("") + lines
       : "";
   }
+  let lastMarkup=[];
   function scene(p = current()) {
     root.style.pointerEvents = view.cad && !view.pan ? "auto" : "none";
     root.style.cursor = d.tool ? "crosshair" : "default";
@@ -167,24 +168,32 @@ export function createDraft(a) {
     $("paper").style.display = p.free && view.cad ? "" : "none";
     $("paper").setAttribute("stroke", blueprint ? "none" : "#978acf");
     $("paper").setAttribute("fill", blueprint && !view.dark ? "white" : "none");
-    $("site").innerHTML = overlay(p);
+    $("sheet").setAttribute("opacity",p.opacity ?? 1);
+    $("north").hidden=!view.display.compass;
+    $("site").innerHTML = overlay(p,view.display);
     const objects = visibleObjects(p);
     $("dimensions").innerHTML = view.dimensions
-      ? dimensions(p, p.free ? objects : [...explode(p), ...objects], {openings: blueprint}, view.dark)
+      ? dimensions(p, p.free ? objects : [...explode(p), ...objects], {...view.display, openings:blueprint && view.display.openings}, view.dark)
       : "";
-    content.innerHTML = (view.blueprint && !view.interior ? drafted(objects) : objects)
-      .filter((o) => o.kind !== "dimension" || view.dimensions)
+    const rendered = drafted(objects)
+      .filter((o) => (o.kind !== "dimension" || view.dimensions) && (view.display.furniture || !["asset","car","bike","suv","scooter"].includes(o.kind)))
       .map((o) =>
         symbol(
-          { ...o, hideSize: !view.dimensions },
+          { ...o, ...view.display, hideName: !view.display.names, hideSize: !view.dimensions || !!(p.underlay && !p.calibrated) },
           p.unit,
           view.dark && !image,
           {},
           view.interior || !view.blueprint,
           !!image,
         ),
-      )
-      .join("");
+      );
+    // Keep stationary symbols mounted during pointer drags.
+    if (gesture && rendered.length===content.children.length && lastMarkup.length===rendered.length){
+      for(let i=0;i<rendered.length;i++){
+        if(lastMarkup[i]!==rendered[i])content.children[i].outerHTML=rendered[i];
+      }
+    } else content.innerHTML=rendered.join("");
+    lastMarkup=rendered;
     controls(p);
   }
   const panel = () => draftPanel(current(), a, d);
@@ -265,7 +274,7 @@ export function createDraft(a) {
     if (
       !selected().length ||
       (locked(selected()[0]) &&
-        key !== "fixed" &&
+        !["color","material","fixed"].includes(key) &&
         !(key === "label" && !selected()[0].fixed))
     )
       return;
@@ -360,7 +369,7 @@ export function createDraft(a) {
       u = p.unit;
     a.modal(
       "Calibrate drawing",
-      `<form id="scaleForm" class="fields"><label>Known distance (${u})<input type="number" id="real" required min=".001" step="any" value="${+(distance / factors[u]).toFixed(3)}"></label><p class="hint">This rescales the entire drawing, including added objects. Calibrate before furnishing.</p><button class="primary">Apply scale</button></form>`,
+      `<form id="scaleForm" class="fields"><label>Known distance (${u})<input type="number" id="real" required min=".001" step="any" value="${+(distance / factors[u]).toFixed(3)}"></label><p class="hint">Reference geometry and object positions follow the new scale. Furniture and vehicle sizes stay fixed. Review clearances afterwards.</p><button class="primary">Apply scale</button></form>`,
     );
     $("scaleForm").onsubmit = (e) => {
       e.preventDefault();
@@ -374,6 +383,7 @@ export function createDraft(a) {
           ),
           $("real").reportValidity()
         );
+      const physical = o => ["asset","car","bike","suv","scooter"].includes(o.kind);
       const drawing = p.drawing.map((o) =>
         clean({
           ...o,
@@ -383,8 +393,9 @@ export function createDraft(a) {
           ]),
           x: o.x * f,
           y: o.y * f,
-          w: o.w * f,
-          h: o.h * f,
+          originalPoints: o.originalPoints?.map(([x,y])=>[Math.round(x*f),Math.round(y*f)]),
+          w: physical(o) ? o.w : o.w*f,
+          h: physical(o) ? o.h : o.h*f,
         }),
       );
       document.querySelector("dialog").close();
@@ -403,7 +414,7 @@ export function createDraft(a) {
     if (p.locked) return a.toast("Unlock architecture before converting.");
     if (
       !confirm(
-        "Convert all floors to independent shapes? Connected wall checks, chat edits and floor textures will be unavailable on this drawing. Undo restores them.",
+        "Convert all floors to independent shapes? Template wall checks and template commands will be unavailable. Undo restores them.",
       )
     )
       return;

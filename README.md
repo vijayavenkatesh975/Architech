@@ -1,10 +1,26 @@
-# Architech · Planora AI
+# Architech
 
 [Open the live studio](https://architech-bxcb.onrender.com/) · [Try a detached 2BHK](examples/2BHK-test.md) · [Download a practice drawing](examples/trace-house.svg) · [API explorer](https://architech-bxcb.onrender.com/docs)
 
-Planora AI is a browser-based floor plan studio for exploring house layouts, furniture placement and parking. Start from measurements, sketch freely, or trace a drawing you already have. The same project holds the plan, furniture, measurements and orientation.
+Architech is a browser-based floor plan studio for exploring house layouts, furniture placement and parking. Start from measurements, sketch freely, or trace a drawing you already have. The same project holds the plan, furniture, measurements and orientation.
 
 **Save a portable copy.** Projects autosave in IndexedDB in this browser profile for this site. Clearing site data can erase them. Export editable JSON to back up or move a project. The hosted demo may take a moment to wake up.
+
+## Guided house design
+
+Open **User Manual** for a walkthrough. Switch to Advanced to expose more drafting controls. Open **AI House Generator** and try the sample below.
+
+> I have a 40 × 50 ft plot. I want an independent east-facing 2BHK with two attached bathrooms, a common bathroom, living, dining, kitchen, pooja, car and bike parking and stairs to an open terrace. Ground floor only.
+
+1. Review the extracted fields. The local parser works without a Gemini key and understands a smaller vocabulary. Verify numbers and omitted features before proceeding. Online parsing sends your description to Gemini.
+2. Adjust the illustrative setbacks, wall thickness and optional Vastu preferences. The solver compares mirrored layouts. Its template supports one to three bedrooms and one to three floors. It assumes one common bath, living, dining and kitchen. Automatic en suites apply to the ground floor and convert the design to independent shapes.
+3. Check Blueprint dimensions and warnings. Room spans follow wall centrelines. Clear areas in the report deduct wall coverage. Parking assumes straight access and needs a separate turning check.
+4. In Interior try “Apply marble flooring to the kitchen”. Use room controls to change finishes. Check detection and calibrate imported plans before relying on dimensions.
+5. Open Final Preview and inspect the current floor. Choose Fit or a scale that fits the sheet. Finalization is reversible. Use Print / Save PDF with matching A3 or A4 paper, 100% scale, background graphics enabled and browser headers disabled. The report uses inline SVG for linework and raster references for scans. Check a known span on paper before relying on print scale. Keep a separate JSON backup for editing.
+
+![Reviewing the house description](docs/screenshots/requirements.png)
+![Ground floor with en suites and parking](docs/screenshots/new-house.png)
+![Printable review and area schedule](docs/screenshots/report.png)
 
 ## Try it in five minutes
 
@@ -70,7 +86,7 @@ Use **Draw by hand** for an empty sheet or **Draw** to add objects over a connec
 | View | Wheel zoom, pan, fit, dot grid, grid snap, alignment guides, layer visibility and light or dark theme |
 | Properties | Centre coordinates, width, depth, rotation, room type, colour and object lock |
 
-**Connected and independent editing.** In Blueprint, moving shared walls keeps rooms joined. In Draw, **Edit generated shapes** converts the generated floors into independent objects for arbitrary rotation, duplication, swapping and deletion. Undo restores the conversion during the session. Export JSON beforehand to keep both versions. The independent version uses overlap and sheet-boundary warnings. Draw can adjust matching full edges and linked partitions. Arbitrary wall networks and original surface textures are unsupported. Draw understands limited local commands such as adding an attached bathroom to a bedroom. Use Blueprint for Gemini-assisted template changes. Labels and objects are separate from the original imported pixels.
+**Connected and independent editing.** In Blueprint, moving shared walls keeps rooms joined. In Draw, **Edit generated shapes** converts the generated floors into independent objects for arbitrary rotation, duplication, swapping and deletion. Undo restores the conversion during the session. Export JSON beforehand to keep both versions. The independent version uses overlap and sheet-boundary warnings. Draw can adjust matching full edges and linked partitions. Arbitrary wall networks are unsupported. Finish patterns are symbolic. Draw understands limited local commands such as adding an attached bathroom to a bedroom. Use Blueprint for Gemini-assisted template changes. Labels and objects are separate from the original imported pixels.
 
 Select two objects with Shift-click and use **Swap positions**. On touch screens, enable **Select multiple** under **Layers & units**. Use the object list to reach shapes beneath furniture. Layer switches affect independent objects and the imported background. Hidden objects still occupy space during automatic placement.
 
@@ -94,7 +110,7 @@ Select two objects with Shift-click and use **Swap positions**. On touch screens
 | Input | What to expect |
 | --- | --- |
 | PNG, JPG, JPEG | Flat image up to 16 megapixels. Use a cropped, high-contrast scan. Room types are estimates without text recognition. |
-| PDF | First page of an unlocked drawing. Embedded text can help identify rooms and dimension labels. |
+| PDF | Choose a page of an unlocked drawing. Embedded text can help identify rooms and dimension labels. |
 | SVG | Self-contained linework up to 2 MB. Expand references, inline styles and remove scripts, filters and embedded images. |
 | DXF | ASCII model space with lines, polylines, circles, arcs and basic text. Drawing units can supply an initial scale. Explode blocks first. |
 | DWG | Open in AutoCAD or ODA File Converter and export an ASCII DXF such as 2013. Another option is printing a single floor to PDF. Direct DWG parsing is unavailable. |
@@ -206,6 +222,9 @@ Remove-Item Env:PLANORA_DRAFT_TEST
 $env:PLANORA_PLANNING_TEST = "1"
 python tests/browser.py
 Remove-Item Env:PLANORA_PLANNING_TEST
+$env:ARCHITECH_GUIDE_TEST = "1"
+python tests/browser.py
+Remove-Item Env:ARCHITECH_GUIDE_TEST
 ```
 
 ## Deploy from GitHub to Render

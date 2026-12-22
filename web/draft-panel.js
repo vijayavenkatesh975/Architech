@@ -158,7 +158,7 @@ export function draftPanel(p, a, d) {
         ) +
         row(
           number("obj-rotation", "Rotation", o.rotation, "°"),
-          '<label>Colour<input id="obj-color" type="color" value="' +
+          ["room","wall","partition"].includes(o.kind) ? "" : '<label>Colour<input id="obj-color" type="color" value="' +
             (o.color || "#557eb7") +
             '"></label>',
         ) +
@@ -175,13 +175,17 @@ export function draftPanel(p, a, d) {
           }) +
           button("fillLot", "square-parking", "Arrange parking", "outlineBtn");
     }
+    if(o && !o.fixed && ["room","wall","partition"].includes(o.kind)){
+      if(o.kind==="room")html+=option("finishSurface","Flooring",o.material||"",{"":"Plain",tile:"Tiles",marble:"Marble",granite:"Granite",oak:"Oak",walnut:"Walnut"});
+      html+=`<label>Surface colour<input type="color" id="surfacePaint" value="${o.color||"#e1e5e9"}"></label>` + button("clearPaint","eraser","Remove finish","outlineBtn");
+    }
     if (o) {
       html +=
         '<div class="hint">Facing · ' + facing(p, o) + " (local top)</div>";
       if (o.kind === "asset" && !locked)
         html += option("faceAsset", "Face towards", facing(p, o), Object.fromEntries(bearings.map(b => [b,b])));
       if (["room", "asset", "parking", "stairs"].includes(o.kind))
-        html += option("zoneGoal", "Preferred location", p.config.preferences[o.id] || "", {"": "No preference", ...Object.fromEntries(bearings.map(b => [b,b]))});
+        html += option("zoneGoal", "Preferred location", p.config.preferences[o.id] || "", {"": "No preference", Centre:"Centre", ...Object.fromEntries(bearings.map(b => [b,b]))});
       if (o.kind === "room" || o.parent)
         html += button(
           "splitRoom",
@@ -201,7 +205,7 @@ export function draftPanel(p, a, d) {
       button("detach", "ungroup", "Edit generated shapes", "outlineBtn") +
       '<p class="hint">Add overlays here or convert the connected plan to move each part independently.</p>';
   if (p.underlay)
-    html += `<div class="hint">${p.calibrated ? "Scale set" : "Scale estimated"} · ${length(p.config.w, u)} wide. Check suggested rooms and openings.</div>${button("calibrate", "ruler", "Calibrate scale", "outlineBtn")}`;
+    html += check("refLock","Lock reference scale",!!p.referenceLocked)+`<label>Reference opacity<input type="range" min="0" max="1" step=".05" id="refOpacity" value="${p.opacity??1}"></label><div class="hint">${p.calibrated ? "Scale set" : "Scale estimated"} · ${length(p.config.w, u)} wide. Check suggested rooms and openings.</div>${button("calibrate", "ruler", "Calibrate scale", "outlineBtn")}`;
   else if (p.free)
     html += button("sheetSize", "scaling", "Drawing size", "outlineBtn");
   html += `<details id="layersPanel"><summary>${icon("layers")}Layers &amp; units${icon("chevron-down")}</summary><div class="fields">${option("draft-unit", "Measurements", u, units)}${layersList
@@ -225,6 +229,17 @@ export function draftPanel(p, a, d) {
       if (!opened) group.open = true;
       opened = true;
     }
+  }
+  if ($("refLock")) {
+    $("refLock").onchange=e=>d.update({...p,referenceLocked:e.target.checked});
+    $("refOpacity").oninput=e=>$("sheet").setAttribute("opacity",e.target.value);
+    $("refOpacity").onchange=e=>d.update({...p,opacity:Number(e.target.value)});
+    $("calibrate").disabled=!!p.referenceLocked;
+  }
+  if($("surfacePaint")){
+    $("surfacePaint").onchange=e=>d.field("color",e.target.value);
+    $("clearPaint").onclick=()=>d.field("color",null,{material:null});
+    if($("finishSurface"))$("finishSurface").onchange=e=>d.field("material",e.target.value||null);
   }
   $("checkDrawing").onclick = a.review;
   $("findTool").oninput = (e) => {

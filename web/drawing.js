@@ -315,7 +315,8 @@ function dimensions(p, u, exporting) {
     );
 }
 function roomLabel(p, r, u) {
-  const name = (
+  const code = view.display.short && ({master:"M.BED",bed:"BED 2",bed3:"BED 3",living:"HALL",bath:"TOIL",attached:"A.TOIL",kitchen:"KIT"})[r.kind];
+  const name = code || (
     r.kind === "parking" && p.floor > 0 ? "Terrace" : r.name
   ).toUpperCase();
   const dims = length(r.w, p.unit) + " × " + length(r.h, p.unit);
@@ -346,12 +347,12 @@ function roomLabel(p, r, u) {
       fillAfterStrokeEnabled: true,
       lineJoin: "round",
     };
-    label(name, x, y - size * 1.08, size, interior ? "#282520" : ink, {
+    if(view.display.names) label(name, x, y - size * 1.08, size, interior ? "#282520" : ink, {
       fontStyle: "bold",
       letterSpacing: size * 0.02,
       ...style,
     });
-    label(
+    if(view.display.internal) label(
       dims,
       x,
       y + size * 0.05,
@@ -359,7 +360,7 @@ function roomLabel(p, r, u) {
       interior ? "#33302c" : blue,
       style,
     );
-    label(area(r,p.unit), x, y+size*1.1, size*.78, interior ? "#33302c" : blue, style);
+    if(view.display.areas) label(area(r,p.unit), x, y+size*1.1, size*.78, interior ? "#33302c" : blue, style);
   }
 }
 let current, callbacks, transformer, dark;
@@ -379,11 +380,11 @@ export function draw(p, events, exporting = false) {
     for (const interior of [true, false]) {
       const floor = add(1, "Rect", {
         ...common,
-        fill: dark ? "#202b40" : "#fff",
+        fill: interior && p.roomPaint?.[r.id] || (dark ? "#202b40" : "#fff"),
         name: interior ? "interior" : "blueprint",
         ...(interior
           ? {
-              fillPatternImage: tile,
+              fillPatternImage: p.roomPaint?.[r.id] ? undefined : tile,
               fillPriority: "pattern",
               fillPatternScale: { x: 5, y: 5 },
             }
