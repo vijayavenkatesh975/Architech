@@ -1,6 +1,6 @@
 """Only user-defined preferences. A target never changes or blocks a plan."""
 
-from .compass import COMPASS, bearing, direction
+from .compass import COMPASS, direction
 from .geometry import generate
 from .schema import Config
 from .validation import validate_plan
@@ -19,7 +19,16 @@ def report(c, p, drawing=(), items=()):
         if door
         else (c.entrance or c.facing)
     )
-    positions = {"entry": entry, **{r.id: bearing(c, r) for r in p.rooms}}
+
+    def zone(x, y):
+        if c.w / 3 <= x <= 2 * c.w / 3 and c.h / 3 <= y <= 2 * c.h / 3:
+            return "Centre"
+        return COMPASS[direction(c, x, y)]
+
+    positions = {
+        "entry": entry,
+        **{r.id: zone(r.x + r.w / 2, r.y + r.h / 2) for r in p.rooms},
+    }
     names = {"entry": "Entrance", **{r.id: r.name for r in p.rooms}}
     for item in [*drawing, *items]:
         if getattr(item, "kind", "asset") in (
@@ -31,7 +40,7 @@ def report(c, p, drawing=(), items=()):
             "window",
             "stairs",
         ):
-            positions[item.id] = COMPASS[direction(c, item.x, item.y)]
+            positions[item.id] = zone(item.x, item.y)
             names[item.id] = getattr(item, "label", "") or item.asset or item.kind
     rules = [
         {

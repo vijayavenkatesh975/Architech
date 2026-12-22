@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 from sqlalchemy.orm.exc import StaleDataError
 
-from . import assistant, db
+from . import assistant, brief, db
 from .editing import Change, apply_edit, reconfigure
 from .floors import check_interiors, switch_floor
 from .interiors import CATALOG, furnish, place, validate_items
@@ -38,6 +38,11 @@ async def invalid(_, exc):
 @app.exception_handler(StaleDataError)
 async def stale(_, exc):
     return JSONResponse({"detail": "Concurrent changes detected. Save a copy."}, 409)
+
+
+@app.post("/api/brief")
+def requirements(req: brief.Request):
+    return brief.interpret(req)
 
 
 @app.get("/api/status")
@@ -100,11 +105,29 @@ def empty():
 
 
 @app.post("/api/import")
-def upload(file: UploadFile):
+def upload(file: UploadFile, page: int = 1, inspect: bool = False):
     data = file.file.read(8_000_001)
     if len(data) > 8_000_000:
         raise ValueError("Maximum upload size is 8 MB.")
-    return checked(parse(file.filename or "", data))
+    if inspect:
+        import pypdfium2
+
+        from .plan_import import conversion
+
+        try:
+            with conversion, pypdfium2.PdfDocument(data) as doc:
+                return {"pages": len(doc)}
+        except Exception as exc:
+            raise ValueError("Choose an unlocked PDF.") from exc
+    return checked(parse(file.filename or "", data, page))
+
+
+@app.post("/api/schedule")
+def room_schedule(p: Project):
+    from .review import schedule
+
+    checked(p)
+    return schedule(p)
 
 
 @app.post("/api/review")
@@ -122,9 +145,9 @@ def division(req: Division):
 
 
 @app.post("/api/arrange")
-def arrange_drawing(p: Project, room: str = ""):
+def arrange_drawing(p: Project, room: str = "", asset: str = ""):
     checked(p)
-    return checked(p, arrange(p, room))
+    return checked(p, arrange(p, room, asset))
 
 
 @app.post("/api/parking/{key}")
@@ -360,6 +383,14 @@ def create(p: Project, ws=workspace):
 def update(key: str, revision: int, p: Project, ws=workspace):
     checked(p)
     return db.save(*ws, p.model_dump(), key, revision)
+
+
+@app.post("/api/suggest")
+def suggestion(req: assistant.Request):
+    checked(req.project)
+    if not req.project.free or not os.getenv("GEMINI_API_KEY"):
+        raise ValueError("Select a room or use the drawing tools.")
+    return assistant.gemini(req)
 
 
 @app.post("/api/chat")

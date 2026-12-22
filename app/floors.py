@@ -9,6 +9,7 @@ def interior(p):
         items=p.items,
         unplaced=p.unplaced,
         finishes=p.finishes,
+        roomPaint=p.roomPaint,
         wallColor=p.wallColor,
         drawing=p.drawing,
     )
@@ -24,6 +25,7 @@ def switch_floor(p, index):
     target = p.otherFloors.pop(str(index), current.model_copy(deep=True))
     p.floor = index
     p.drawing = target.drawing
+    p.roomPaint = target.roomPaint
     p.unplaced = target.unplaced
     p.items, p.finishes, p.wallColor = target.items, target.finishes, target.wallColor
 

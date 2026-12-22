@@ -106,6 +106,28 @@ Don't call furnish when the user requests an individual piece. Do not output nul
     for key in ("otherFloors", "unplaced", "underlay", "drawing"):
         data["project"].pop(key, None)
     data["project"]["config"].pop("partition", None)
+    if req.project.free:
+        prompt += """This is an independent drawing. Use the drawing IDs. Only answer, move_item,
+resize_item, floor, add, rotate, furnish, preference, orient (house facing), and add_bath are available.
+Use room for add, floor and add_bath. Ask for clarification on ambiguous objects."""
+        data["project"]["drawing"] = [
+            {
+                k: o[k]
+                for k in (
+                    "id",
+                    "kind",
+                    "label",
+                    "role",
+                    "asset",
+                    "x",
+                    "y",
+                    "w",
+                    "h",
+                    "rotation",
+                )
+            }
+            for o in req.model_dump()["project"]["drawing"][:180]
+        ]
     data["assets"] = {k: v["name"] for k, v in CATALOG.items()}
     schema = Action.model_json_schema()
     properties = schema["properties"]
@@ -506,10 +528,14 @@ def execute(p, a):
                 c.bhk = a.bhk
             if a.width:
                 c.plotW = a.width
-                c.w = a.width - 2 * c.setback
+                c.w = a.width - sum(
+                    c.margins.get(k, c.setback) for k in ("left", "right")
+                )
             if a.length:
                 c.plotH = a.length
-                c.h = a.length - 2 * c.setback
+                c.h = a.length - sum(
+                    c.margins.get(k, c.setback) for k in ("front", "rear")
+                )
         elif kind == "add_bath":
             c.attached = True
         elif kind == "add_window":

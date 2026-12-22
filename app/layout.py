@@ -135,7 +135,9 @@ def parking(p, key, vehicle, count=0):
     ]
 
 
-def arrange(p, key):
+def arrange(p, key, asset_key=None):
+    if asset_key and (asset_key not in CATALOG or not key):
+        raise ValueError("Select one room and a known furniture item.")
     if p.underlay and not p.calibrated:
         raise ValueError("Calibrate the drawing before arranging furniture.")
     rooms = [i for i in p.drawing if i.kind == "room" and (not key or i.id == key)]
@@ -149,6 +151,8 @@ def arrange(p, key):
         forbidden = list(obstacles(p, zone.id))
         # Reserve a walkable connection from each opening to the centre.
         centre = Point(zone.x, zone.y)
+        if not bounds.contains(centre):
+            centre = bounds.representative_point()
         for o in p.drawing:
             if (
                 o.kind in ("entry", "passage", "door")
@@ -173,7 +177,7 @@ def arrange(p, key):
             if e.kind == "asset" and bounds.covers(Point(e.x, e.y))
         ]
         platform = None
-        for choices in SCHEMES.get(zone.role, []):
+        for choices in [asset_key] if asset_key else SCHEMES.get(zone.role, []):
             if any(k in existing for k in choices.split()):
                 continue
             for k in choices.split():

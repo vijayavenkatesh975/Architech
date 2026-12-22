@@ -103,11 +103,13 @@ def read_svg(data):
     return image, labels, None, []
 
 
-def read_pdf(data):
+def read_pdf(data, page_number=1):
     import pypdfium2 as pdf
 
     with pdf.PdfDocument(data) as doc:
-        page = doc[0]
+        if not 1 <= page_number <= len(doc):
+            raise ValueError("Choose a valid PDF page.")
+        page = doc[page_number - 1]
         w, h = page.get_size()
         if min(w, h) <= 0 or max(w, h) > 25 * min(w, h):
             raise ValueError("Crop the PDF to a single floor.")
@@ -318,23 +320,49 @@ def identify(image, labels, width, hints):
         "balcony": "Balcony",
         "parking": "Parking",
     }
-    for x, y, b, d, area in cv.connectedComponentsWithStats(255 - closed)[2][1:]:
+    _, components, stats, _ = cv.connectedComponentsWithStats(255 - closed)
+    for idx, (x, y, b, d, area) in enumerate(stats[1:], 1):
         x, y, b, d = map(int, (x, y, b, d))
         if (
             x * y == 0
             or x + b >= w
             or y + d >= h
             or min(b, d) * scale < 850
-            or area < 0.78 * b * d
+            or area < 0.48 * b * d
         ):
             continue
         text = " ".join(
             s for a, c, s in labels if x <= a <= x + b and y <= c <= y + d
         ).lower()
         role = next((k for k in names if k in text), None)
-        rooms.append([x, y, b, d, role])
+        rooms.append([x, y, b, d, role, idx])
     rooms.sort(key=lambda r: r[2] * r[3], reverse=True)
-    for j, (x, y, b, d, role) in enumerate(rooms[:60]):
+    from shapely.geometry import Polygon
+
+    for j, (x, y, b, d, role, idx) in enumerate(rooms[:60]):
+        points = []
+        if stats[idx, 4] < 0.97 * b * d and role != "parking":
+            region = (components[y : y + d, x : x + b] == idx).astype(np.uint8)
+            contours, _ = cv.findContours(
+                region, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE
+            )
+            if not contours:
+                continue
+            approx = cv.approxPolyDP(
+                max(contours, key=cv.contourArea), max(2, min(b, d) * 0.012), True
+            )
+            pts = [
+                (round(int(a) * scale), round(int(c) * scale)) for [[a, c]] in approx
+            ]
+            if not 3 <= len(pts) <= 100:
+                continue
+            poly = Polygon(pts)
+            if (
+                not poly.is_valid
+                or abs(poly.area / scale**2 - stats[idx, 4]) > 0.09 * b * d
+            ):
+                continue
+            points = pts
         printed = bool(role)
         if not role:
             area = b * d * scale**2 / 1e6
@@ -354,6 +382,7 @@ def identify(image, labels, width, hints):
             b,
             d,
             role=role,
+            points=points,
             printed=printed,
             label=names[role],
         )
@@ -375,7 +404,7 @@ def identify(image, labels, width, hints):
     return objects
 
 
-def parse(name, data):
+def parse(name, data, page_number=1):
     suffix = Path(name).suffix.lower()
     if suffix == ".dwg" or data.startswith(b"AC10"):
         raise ValueError(DWG)
@@ -384,7 +413,7 @@ def parse(name, data):
             if suffix in (".png", ".jpg", ".jpeg"):
                 img, labels, width, hints = raster(data), [], None, []
             elif suffix == ".pdf":
-                img, labels, width, hints = read_pdf(data)
+                img, labels, width, hints = read_pdf(data, page_number)
             elif suffix == ".svg":
                 img, labels, width, hints = read_svg(data)
             elif suffix == ".dxf":

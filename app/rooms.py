@@ -46,13 +46,18 @@ def divide(req):
     previous = next((o for o in old if o.kind == "room"), None)
     if old:
         items[:] = [o for o in items if o.parent != r.id]
-        r.points = []
-    elif r.points or req.merge:
+        r.points = r.originalPoints.copy()
+        r.originalPoints = []
+    elif req.merge:
         raise ValueError(
             "Choose a rectangular room to split, or a subdivided room to restore."
         )
     if req.merge:
         return []
+    if r.flipX or r.flipY:
+        raise ValueError("Restore the original orientation before splitting.")
+    original = shape(r) if r.points else None
+    r.originalPoints = r.points.copy()
     t = p.config.wall
     w = req.w
     strip = req.corner in ("left", "right")
@@ -137,7 +142,16 @@ def divide(req):
                     + (i.label or i.kind)
                     + " or choose another corner. Nothing was removed."
                 )
-    parent = box(left, top, left + r.w, top + r.h).difference(cut)
+    base = original if original is not None else box(left, top, left + r.w, top + r.h)
+    if not base.covers(cut):
+        raise ValueError("That corner crosses the room outline. Choose another corner.")
+    parent = base.difference(cut)
+    if (
+        not parent.is_valid
+        or parent.buffer(-450).geom_type != "Polygon"
+        or parent.buffer(-450).is_empty
+    ):
+        raise ValueError("The remaining room is too narrow or disconnected.")
     if parent.geom_type != "Polygon" or parent.interiors:
         raise ValueError("Invalid split.")
     r.points = [
@@ -155,6 +169,8 @@ def divide(req):
             )
             if match:
                 element.id = match.id
+                element.color = match.color
+                element.material = match.material
                 if element.role == match.role:
                     element.label = match.label
         door.wallId = vertical.id

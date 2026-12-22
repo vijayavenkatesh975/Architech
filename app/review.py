@@ -76,3 +76,36 @@ def review(p):
                 f"{rule['name']} is {rule['direction']}. You selected {rule['suggestion']}."
             )
     return messages
+
+
+def schedule(p):
+    """Measure a room once, removing only actual intersections with wall footprints."""
+    from .geometry import line, rect
+    from .layout import shape
+
+    rooms = [(r.id, rect(r)) for r in p.plan.rooms]
+    walls = [line(w).buffer(p.config.wall / 2, cap_style=2) for w in p.plan.walls]
+    for obj in p.drawing:
+        if obj.kind in {"wall", "partition"}:
+            walls.append(shape(obj))
+        elif obj.kind in {"room", "parking"}:
+            rooms.append((obj.id, shape(obj)))
+    structure = unary_union(walls)
+    entries = {}
+    for key, poly in rooms:
+        entries[key] = {
+            "clear": round(poly.difference(structure).area),
+            "envelope": round(poly.area),
+            "segments": [round(edge) for edge in _edges(poly)],
+        }
+    return {
+        "rooms": entries,
+        "covered": round(unary_union([poly for _, poly in rooms] + walls).area),
+    }
+
+
+def _edges(poly):
+    from itertools import pairwise
+    from math import dist
+
+    return [dist(a, b) for a, b in pairwise(poly.exterior.coords)]

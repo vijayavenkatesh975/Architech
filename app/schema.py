@@ -66,13 +66,16 @@ class Config(Model):
     stairs: bool = False
     lift: bool = False
     parking: bool = False
+    compact: bool = False
     mirror: bool = False
     reverse: bool = False
     wallLocks: dict[Key, tuple[int, int, int]] = Field(
         default_factory=dict, max_length=300
     )
     entrance: Direction | None = None
-    preferences: dict[Key, Direction] = Field(default_factory=dict, max_length=80)
+    preferences: dict[Key, Direction | Literal["Centre"]] = Field(
+        default_factory=dict, max_length=80
+    )
     partition: dict[Key, Cell] = Field(default_factory=dict, max_length=80)
     cuts: dict[Key, Cut] = Field(default_factory=dict, max_length=180)
     # Accept legacy exports, but never auto-assign or enforce Vastu rules.
@@ -175,6 +178,8 @@ class Element(Model):
     corner: Key | None = None
     variant: Key | None = None
     points: list[tuple[int, int]] = Field(default_factory=list, max_length=100)
+    originalPoints: list[tuple[int, int]] = Field(default_factory=list, max_length=100)
+    material: Material | None = None
     printed: bool = False
     fixed: bool = False
 
@@ -183,6 +188,7 @@ class Interior(Model):
     drawing: list[Element] = Field(default_factory=list, max_length=900)
     unplaced: list[Item] = Field(default_factory=list, max_length=220)
     items: list[Item] = Field(default_factory=list, max_length=220)
+    roomPaint: dict[Key, Color] = Field(default_factory=dict, max_length=80)
     finishes: dict[Key, Material] = Field(default_factory=dict, max_length=80)
     wallColor: Color = "#373331"
 
@@ -198,6 +204,11 @@ class Interior(Model):
 
 
 class Project(Interior):
+    brief: str = Field("", max_length=4000)
+    assumptions: str = Field("", max_length=2000)
+    finalized: bool = False
+    opacity: float = Field(1, ge=0, le=1)
+    referenceLocked: bool = False
     free: bool = False
     underlay: str | None = Field(
         None, max_length=6000000, pattern=r"^data:image/png;base64,[A-Za-z0-9+/]+=*$"

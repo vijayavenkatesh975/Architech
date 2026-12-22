@@ -146,7 +146,20 @@ def layout(c):
                 raise ValueError(
                     f"{ROOMS[kind][0]} needs at least {minimum} mm on this axis. Increase the measurement."
                 )
-            return (value, value) if value else (minimum, 100000)
+            # Preserve legacy plans and exact spans. Reserve service room space
+            # before distributing the rest to the principal rooms.
+            if c.compact and kind == "parking":
+                minimum = max(minimum, 3400 if axis == "w" else 5300)
+            cap = 100000
+            if c.compact and axis == "h":
+                cap = {
+                    "bath": 2250,
+                    "pooja": 1550,
+                    "utility": 1850,
+                    "balcony": 1850,
+                    "lift": 2300,
+                }.get(kind, cap)
+            return (value, value) if value else (minimum, max(minimum, cap))
         pairs = [limits(k, axis) for k in n.children]
         lo, hi = zip(*pairs)
         return (sum(lo), sum(hi)) if axis == n.axis else (max(lo), min(hi))
@@ -295,7 +308,7 @@ def openings_for(c, rooms, walls):
         )
         if bottom:
             span = min(
-                2450 if r.kind == "parking" else c.door + 150,
+                (3300 if c.compact else 2450) if r.kind == "parking" else c.door + 150,
                 bottom.span - c.wall - 180,
             )
             if span < c.door:
@@ -399,7 +412,9 @@ def openings_for(c, rooms, walls):
         )
         if b.kind in ("master", "kitchen") and w.span > 2400:
             offset = w.span - span - offset
-        add(w, "passage" if passage else "door", span, offset, b)
+        # Keep the car bay clear. Open toward the stair landing instead.
+        into = a if c.compact and b.kind == "parking" else b
+        add(w, "passage" if passage else "door", span, offset, into)
         accessible.add(b.id)
     return result
 
